@@ -1,0 +1,34 @@
+{
+  "versao": 1,
+  "regras": [
+    {
+      "id": "R01-valor-acima-do-limite",
+      "tipo": "VALOR_ACIMA_DO_LIMITE",
+      "ativa": true,
+      "parametros": { "limiteEmCentavos": 500000 }
+    },
+    {
+      "id": "R02-velocidade",
+      "tipo": "VELOCIDADE",
+      "ativa": true,
+      "parametros": { "maximoNaJanela": 5, "janela": "PT10M" }
+    },
+    {
+      "id": "R03-horario-atipico",
+      "tipo": "HORARIO_ATIPICO",
+      "ativa": true,
+      "parametros": { "horaInicio": 4, "horaFim": 8 }
+    },
+    {
+      "id": "R04-pais-fora-do-habitual",
+      "tipo": "PAIS_FORA_DO_HABITUAL",
+      "ativa": true
+    },
+    {
+      "id": "R05-categoria-de-risco",
+      "tipo": "CATEGORIA_DE_RISCO",
+      "ativa": true,
+      "parametros": { "categorias": ["apostas", "criptoativos", "joias"] }
+    }
+  ]
+}

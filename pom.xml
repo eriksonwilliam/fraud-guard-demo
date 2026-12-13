@@ -36,6 +36,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
+        <!-- Já vem pelo webmvc; declarado porque o leitor do conjunto de regras usa o Jackson direto. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jackson</artifactId>
+        </dependency>
         <!-- Liveness e readiness: o teste de fumaça e a CI dependem do health. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -2,6 +2,11 @@ spring:
   application:
     name: fraud-guard-demo
 
+fraudguard:
+  regras:
+    # Versão publicada em src/main/resources/regras/conjunto-v<N>.json (ADR-001).
+    versao-ativa: 1
+
 server:
   # Só loopback: não há autenticação até a fase 4.
   address: 127.0.0.1
