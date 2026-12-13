@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Java 25 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # verify = compila, roda os testes (health por HTTP real, fronteira entre
+      # camadas, varredura de dado real e segredo), empacota e aplica o gate do
+      # JaCoCo de 100% de linha e branch.
+      - name: Build, testes e gate de cobertura
+        run: ./mvnw -B -ntp verify
+
+      # Totais no resumo do job e o relatório HTML como artefato, inclusive
+      # quando o gate falha: é aí que mais se precisa dele.
+      - name: Resumo da cobertura
+        if: ${{ !cancelled() && hashFiles('target/site/jacoco/jacoco.csv') != '' }}
+        run: |
+          echo "## Cobertura (JaCoCo)" >> "$GITHUB_STEP_SUMMARY"
+          scripts/resumo-cobertura.sh >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar relatório de cobertura
+        if: ${{ !cancelled() && hashFiles('target/site/jacoco/index.html') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-de-cobertura
+          path: target/site/jacoco/
+          retention-days: 30
+
+      # Sobe o jar empacotado e confere liveness, readiness e o actuator fechado.
+      - name: Fumaça HTTP
+        run: scripts/smoke-http.sh
