@@ -12,26 +12,19 @@ import dev.eriksonwilliam.fraudguard.domain.regras.PaisForaDoHabitual;
 import dev.eriksonwilliam.fraudguard.domain.regras.Regra;
 import dev.eriksonwilliam.fraudguard.domain.regras.ValorAcimaDoLimite;
 import dev.eriksonwilliam.fraudguard.domain.regras.Velocidade;
-import java.io.InputStream;
+import dev.eriksonwilliam.fraudguard.infrastructure.json.RecursoJson;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.TreeSet;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Lê uma versão do conjunto de regras de {@code <pasta>/conjunto-v<N>.json} no
  * classpath. Cada versão publicada é imutável (ver ADR-001): mudar regra ou
  * parâmetro é publicar a versão seguinte. Propriedade desconhecida no arquivo
- * é erro, para que um parâmetro com o nome errado não seja ignorado em silêncio.
+ * é erro (ver {@link RecursoJson}).
  */
 public final class LeitorDeConjuntoDeRegras {
-
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .build();
 
     private static final Parametros SEM_PARAMETROS = new Parametros(null, null, null, null, null, null);
 
@@ -43,23 +36,12 @@ public final class LeitorDeConjuntoDeRegras {
 
     public ConjuntoDeRegras ler(int versao) {
         String recurso = pasta + "/conjunto-v" + versao + ".json";
-        InputStream conteudo = LeitorDeConjuntoDeRegras.class.getClassLoader().getResourceAsStream(recurso);
-        exigir(conteudo != null, "conjunto de regras v" + versao + " não encontrado em " + recurso);
-        try {
-            // O Jackson fecha o stream ao terminar a leitura (AUTO_CLOSE_SOURCE).
-            return converter(JSON.readValue(conteudo, Arquivo.class), versao);
-        } catch (JacksonException erro) {
-            throw new ErroDeValidacao("conjunto de regras v" + versao + " ilegível: " + erro.getOriginalMessage(), erro);
-        }
+        return converter(RecursoJson.doClasspath(recurso, Arquivo.class, "conjunto de regras v" + versao), versao);
     }
 
     static ConjuntoDeRegras interpretar(String json, int versaoEsperada) {
-        try {
-            return converter(JSON.readValue(json, Arquivo.class), versaoEsperada);
-        } catch (JacksonException erro) {
-            throw new ErroDeValidacao(
-                    "conjunto de regras v" + versaoEsperada + " ilegível: " + erro.getOriginalMessage(), erro);
-        }
+        return converter(
+                RecursoJson.deTexto(json, Arquivo.class, "conjunto de regras v" + versaoEsperada), versaoEsperada);
     }
 
     private static ConjuntoDeRegras converter(Arquivo arquivo, int versaoEsperada) {
