@@ -1,0 +1,53 @@
+# Como contribuir
+
+## Fluxo
+
+- Uma issue por vez. Cada fase do roteiro é uma issue com critérios de aceite.
+- Branch a partir da `main` atualizada, no formato `issue-<número>-<resumo>`.
+- PR referenciando a issue (`Refs #<número>`). O merge é feito após revisão.
+
+## Commits
+
+Seguimos [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/):
+
+```
+<tipo>(<escopo opcional>): <descrição no imperativo>
+```
+
+Tipos usados: `feat`, `fix`, `docs`, `test`, `build`, `ci`, `refactor`, `chore`.
+
+Exemplos:
+
+```
+build: esqueleto Maven com Java 25 e Spring Boot 4.2
+ci: workflow de build, testes, gate de cobertura e fumaça HTTP
+docs(adr): ADR-000 com a tese e a stack
+```
+
+## Código
+
+- Arquitetura hexagonal em `dev.eriksonwilliam.fraudguard`: `domain` (regras
+  puras, sem framework e sem I/O), `application` (casos de uso e portas) e
+  `infrastructure` (adapters). O `FronteiraDeCamadasTest` quebra o build se a
+  direção das dependências for violada.
+- Injeção por construtor, nunca por campo. `record` para DTO e objeto de valor.
+- Relógio e gerador de ID entram por porta: as decisões precisam ser
+  reproduzíveis em teste.
+- Dinheiro em centavos (`long`), nunca ponto flutuante.
+- Erro de domínio é tipado e mapeado para status HTTP na borda. Nenhum `catch`
+  vazio.
+- Gate de cobertura de 100% (linha e branch) na fase `verify`. Ramo
+  inalcançável se resolve reescrevendo o código, não baixando o gate.
+
+## Antes de abrir o PR
+
+```bash
+scripts/verificar.sh   # build limpo, testes, gate de cobertura e fumaça HTTP
+```
+
+## Dados
+
+Nenhum dado real, pessoal ou de empregador entra no repositório. Todo dado é
+fictício e gerado localmente; e-mail de exemplo só em domínio reservado
+(`example.com`, `.test`, `.invalid`). Segredos nunca são versionados. O
+`SemDadoRealTest` varre os arquivos versionáveis a cada build.
