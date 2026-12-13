@@ -4,6 +4,9 @@ import dev.eriksonwilliam.fraudguard.domain.Canal;
 import dev.eriksonwilliam.fraudguard.domain.HistoricoDaConta;
 import dev.eriksonwilliam.fraudguard.domain.TipoDeTransacao;
 import dev.eriksonwilliam.fraudguard.domain.Transacao;
+import dev.eriksonwilliam.fraudguard.domain.decisao.Decisao;
+import dev.eriksonwilliam.fraudguard.domain.regras.Avaliacao;
+import dev.eriksonwilliam.fraudguard.domain.regras.RegraAcionada;
 import dev.eriksonwilliam.fraudguard.domain.score.Faixa;
 import dev.eriksonwilliam.fraudguard.domain.score.FaixaDeRisco;
 import dev.eriksonwilliam.fraudguard.domain.score.ModeloDeScore;
@@ -50,5 +53,23 @@ public final class Exemplos {
 
     public static HistoricoDaConta semHistorico() {
         return HistoricoDaConta.vazio(CONTA);
+    }
+
+    /**
+     * Decisão cuja transação acionou exatamente as regras dadas, com o peso de
+     * cada uma como contribuição: o score é a soma dos valores do mapa.
+     */
+    public static Decisao decisao(String transacaoId, Map<String, Integer> acionadasComPeso) {
+        Map<String, Integer> pesos = new TreeMap<>(acionadasComPeso);
+        pesos.putIfAbsent("R00-nao-acionada", 1);
+        List<RegraAcionada> acionadas = new TreeMap<>(acionadasComPeso).keySet().stream()
+                .map(id -> new RegraAcionada(id, "motivo " + id, "evidência " + id))
+                .toList();
+        return Decisao.tomar(new Avaliacao(transacao(transacaoId, T0), 1, acionadas), modelo(pesos));
+    }
+
+    /** Decisão de uma transação com o score pedido, vindo de uma regra só. */
+    public static Decisao decisaoComScore(String transacaoId, int score) {
+        return score == 0 ? decisao(transacaoId, Map.of()) : decisao(transacaoId, Map.of("R01", score));
     }
 }
