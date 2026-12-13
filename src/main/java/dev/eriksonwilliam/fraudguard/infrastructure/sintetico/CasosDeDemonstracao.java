@@ -9,10 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Casos fictícios montados à mão para demonstrar cada regra do conjunto v1:
- * um caso limpo, um por regra, um com vários motivos e um que documenta o que
- * a regra de país não faz (primeira transação da conta). Cada caso usa uma
- * conta própria, para que um não interfira no histórico do outro.
+ * Casos fictícios montados à mão para demonstrar cada regra do conjunto v1 e
+ * as três faixas do modelo de score v1: um caso limpo, um por regra, um com
+ * vários motivos, um que documenta o que a regra de país não faz (primeira
+ * transação da conta) e um que cai exatamente no início da faixa média. Cada
+ * caso usa uma conta própria, para que um não interfira no histórico do outro.
  */
 public final class CasosDeDemonstracao {
 
@@ -59,7 +60,11 @@ public final class CasosDeDemonstracao {
                 new Caso("primeira-transacao-no-exterior",
                         "Conta sem histórico: sem hábito, a regra de país não aciona",
                         HistoricoDaConta.vazio("conta-demo-08"),
-                        transacao("demo-08", "conta-demo-08", 30_000, "restaurante", "US", TARDE)));
+                        transacao("demo-08", "conta-demo-08", 30_000, "restaurante", "US", TARDE)),
+                new Caso("pais-novo-de-madrugada",
+                        "Compra pequena num país novo, de madrugada: soma exatamente o início da faixa média",
+                        historico("conta-demo-09", "BR", 2),
+                        transacao("demo-09", "conta-demo-09", 6_000, "mercado", "AR", MADRUGADA)));
     }
 
     /** Transações antigas e espaçadas, num único país: não acionam velocidade. */

@@ -5,15 +5,18 @@ motivos, revisão humana e contenção, sem dado real.
 
 A tese, a stack e as alternativas descartadas estão no
 [ADR-000](docs/adr/000-tese-e-stack.md). O motor de regras está no
-[ADR-001](docs/adr/001-motor-de-regras.md).
+[ADR-001](docs/adr/001-motor-de-regras.md) e o score no
+[ADR-002](docs/adr/002-score-explicavel.md).
 
 ## Estado
 
-**Fase 1 — domínio fictício e motor de regras.** Uma transação fictícia é
-avaliada contra a versão de regras em vigor e o histórico da conta. A decisão
-registra a versão usada e cada regra acionada, com motivo e evidência. A mesma
-entrada produz sempre a mesma avaliação. Ainda não há score (fase 2) nem
-endpoint HTTP de negócio.
+**Fase 2 — score de risco explicável.** Uma transação fictícia é avaliada
+contra as regras em vigor e o histórico da conta. Cada regra acionada soma o
+seu peso a um score de 0 a 100, classificado em faixa de risco e acompanhado
+de uma explicação legível. A decisão registra as versões de regras e de
+modelo de score usadas, e cada contribuição tem motivo e evidência. A mesma
+entrada produz sempre o mesmo score e a mesma explicação. Ainda não há
+revisão humana (fase 3) nem endpoint HTTP de negócio.
 
 | Fase | Issue | Conteúdo |
 | --- | --- | --- |
@@ -39,22 +42,51 @@ Os parâmetros ficam em
 [`regras/conjunto-v1.json`](src/main/resources/regras/conjunto-v1.json). Uma
 versão publicada não muda: alterar uma regra é publicar a v2 (ver ADR-001).
 
+## Score (modelo v1)
+
+O score é a soma dos pesos das regras acionadas. Os pesos somam 100, então a
+soma das contribuições é exatamente o score, sem teto e sem ponto flutuante.
+
+| Regra | Peso |
+| --- | --- |
+| R01 valor acima do limite | 35 |
+| R02 velocidade | 25 |
+| R04 país fora do habitual | 20 |
+| R03 horário atípico | 10 |
+| R05 categoria de risco | 10 |
+
+| Faixa | Score |
+| --- | --- |
+| BAIXO | 0 a 29 |
+| MÉDIO | 30 a 59 |
+| ALTO | 60 a 100 |
+
+Pesos e faixas ficam em
+[`score/modelo-v1.json`](src/main/resources/score/modelo-v1.json), versionado
+e imutável como as regras. Exemplo de explicação:
+
+```
+Risco ALTO (75/100). Principais motivos: Valor acima do limite (+35),
+País fora do habitual da conta (+20), Horário atípico (+10). Mais 1 motivo somando +10.
+```
+
 ## Demonstração
 
 Os casos fictícios de
 [`CasosDeDemonstracao`](src/main/java/dev/eriksonwilliam/fraudguard/infrastructure/sintetico/CasosDeDemonstracao.java)
 têm o resultado fixado em teste:
 
-| Caso | Regras acionadas |
-| --- | --- |
-| `compra-comum` | nenhuma |
-| `valor-alto` | R01 |
-| `rajada` | R02 |
-| `madrugada` | R03 |
-| `pais-novo` | R04 |
-| `categoria-de-risco` | R05 |
-| `varios-motivos` | R01, R03, R04, R05 |
-| `primeira-transacao-no-exterior` | nenhuma (sem histórico, não há hábito para comparar) |
+| Caso | Regras acionadas | Score | Faixa |
+| --- | --- | --- | --- |
+| `compra-comum` | nenhuma | 0 | BAIXO |
+| `valor-alto` | R01 | 35 | MÉDIO |
+| `rajada` | R02 | 25 | BAIXO |
+| `madrugada` | R03 | 10 | BAIXO |
+| `pais-novo` | R04 | 20 | BAIXO |
+| `categoria-de-risco` | R05 | 10 | BAIXO |
+| `varios-motivos` | R01, R03, R04, R05 | 75 | ALTO |
+| `primeira-transacao-no-exterior` | nenhuma (sem histórico, não há hábito para comparar) | 0 | BAIXO |
+| `pais-novo-de-madrugada` | R03, R04 | 30 | MÉDIO (limite exato) |
 
 Para volume, `GeradorDeMassaSintetica` gera transações com semente fixa: a
 mesma semente produz a mesma massa em qualquer JVM.
@@ -94,22 +126,31 @@ fumaça HTTP sobre o jar empacotado. Os testes incluem:
 - direção das dependências entre `domain`, `application` e `infrastructure`;
 - varredura de todo arquivo versionável atrás de dado real ou segredo;
 - cada regra no limite exato, logo abaixo e logo acima;
-- determinismo: repetição e ordem embaralhada das regras dão a mesma avaliação;
-- imutabilidade das versões de regras publicadas, por SHA-256.
+- determinismo: repetição e ordem embaralhada das regras dão a mesma avaliação
+  e o mesmo score;
+- cada limite de faixa do score (29/30 e 59/60);
+- propriedades sobre mil transações sintéticas: a soma das contribuições é o
+  score, e score zero equivale a nenhum alerta;
+- imutabilidade das versões publicadas de regras e de modelo de score, por SHA-256.
 
 ## Estrutura
 
 ```
 src/main/java/dev/eriksonwilliam/fraudguard
 ├── domain/              transação, histórico e validação, sem framework e sem I/O
-│   └── regras/          as cinco regras, conjunto versionado, motor e avaliação
+│   ├── regras/          as cinco regras, conjunto versionado, motor e avaliação
+│   ├── score/           modelo de score, faixas, contribuições e calculadora
+│   └── decisao/         decisão (avaliação + score) e o evento TransacaoAvaliada
 ├── application/         caso de uso AvaliarTransacao e as portas
 └── infrastructure/
-    ├── regras/          leitura do conjunto versionado em JSON
-    ├── memoria/         histórico e trilha de avaliações em memória
+    ├── json/            leitura dos arquivos versionados
+    ├── regras/          leitor do conjunto de regras
+    ├── score/           leitor do modelo de score
+    ├── memoria/         histórico e trilha de decisões em memória
     ├── eventos/         publicação de TransacaoAvaliada
     └── sintetico/       massa sintética e casos de demonstração
 src/main/resources/regras/   conjuntos de regras publicados
+src/main/resources/score/    modelos de score publicados
 docs/adr/                    decisões de arquitetura
 scripts/                     verificação local e fumaça
 ```

@@ -1,7 +1,7 @@
 package dev.eriksonwilliam.fraudguard.infrastructure.eventos;
 
 import dev.eriksonwilliam.fraudguard.application.PublicadorDeEventos;
-import dev.eriksonwilliam.fraudguard.domain.regras.TransacaoAvaliada;
+import dev.eriksonwilliam.fraudguard.domain.decisao.TransacaoAvaliada;
 import org.springframework.context.ApplicationEventPublisher;
 
 /** Publica os eventos de domínio no barramento de eventos da aplicação Spring. */

@@ -1,0 +1,15 @@
+{
+  "versao": 1,
+  "pesos": {
+    "R01-valor-acima-do-limite": 35,
+    "R02-velocidade": 25,
+    "R03-horario-atipico": 10,
+    "R04-pais-fora-do-habitual": 20,
+    "R05-categoria-de-risco": 10
+  },
+  "faixas": [
+    { "faixa": "BAIXO", "minimo": 0, "maximo": 29 },
+    { "faixa": "MEDIO", "minimo": 30, "maximo": 59 },
+    { "faixa": "ALTO", "minimo": 60, "maximo": 100 }
+  ]
+}

@@ -39,13 +39,21 @@ docs(adr): ADR-000 com a tese e a stack
 - Gate de cobertura de 100% (linha e branch) na fase `verify`. Ramo
   inalcançável se resolve reescrevendo o código, não baixando o gate.
 
-## Regras de risco
+## Regras de risco e modelo de score
 
-Versão publicada de `src/main/resources/regras/conjunto-v<N>.json` não se
-edita. Para mudar regra ou parâmetro: criar `conjunto-v<N+1>.json`, acrescentar
-o SHA-256 dele em `VersoesPublicadasTest.PUBLICADAS` e apontar
-`fraudguard.regras.versao-ativa` para a nova versão. Detalhes no
-[ADR-001](docs/adr/001-motor-de-regras.md).
+Versão publicada não se edita, nem de `src/main/resources/regras/conjunto-v<N>.json`
+nem de `src/main/resources/score/modelo-v<N>.json`. Para mudar:
+
+- **regra ou parâmetro:** criar `conjunto-v<N+1>.json`, acrescentar o SHA-256
+  dele em `VersoesPublicadasTest.REGRAS_PUBLICADAS` e apontar
+  `fraudguard.regras.versao-ativa` para a nova versão;
+- **peso ou faixa:** criar `modelo-v<N+1>.json`, acrescentar o SHA-256 em
+  `VersoesPublicadasTest.MODELOS_PUBLICADOS` e apontar
+  `fraudguard.score.versao-ativa` para a nova versão.
+
+Regra ativa sem peso no modelo impede a aplicação de subir. Detalhes no
+[ADR-001](docs/adr/001-motor-de-regras.md) e no
+[ADR-002](docs/adr/002-score-explicavel.md).
 
 ## Antes de abrir o PR
 
