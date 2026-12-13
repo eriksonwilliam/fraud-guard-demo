@@ -6,6 +6,9 @@ fraudguard:
   regras:
     # Versão publicada em src/main/resources/regras/conjunto-v<N>.json (ADR-001).
     versao-ativa: 1
+  score:
+    # Versão publicada em src/main/resources/score/modelo-v<N>.json (ADR-002).
+    versao-ativa: 1
 
 server:
   # Só loopback: não há autenticação até a fase 4.

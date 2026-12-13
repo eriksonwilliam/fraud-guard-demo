@@ -36,10 +36,8 @@ class AvaliacaoTest {
     }
 
     @Test
-    void eventoCarregaIdentificadoresEDesfecho() {
-        TransacaoAvaliada evento = TransacaoAvaliada.de(new Avaliacao(transacao, 2, List.of(acionada)));
-
-        assertThat(evento).isEqualTo(
-                new TransacaoAvaliada("tx-1", "conta-teste", 2, Resultado.COM_ALERTA, List.of("R01")));
+    void resultadoDerivaDasRegrasAcionadas() {
+        assertThat(new Avaliacao(transacao, 2, List.of(acionada)).resultado()).isEqualTo(Resultado.COM_ALERTA);
+        assertThat(new Avaliacao(transacao, 2, List.of()).resultado()).isEqualTo(Resultado.SEM_ALERTA);
     }
 }

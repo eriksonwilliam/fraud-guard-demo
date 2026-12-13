@@ -2,14 +2,17 @@ package dev.eriksonwilliam.fraudguard.infrastructure;
 
 import dev.eriksonwilliam.fraudguard.application.AvaliarTransacao;
 import dev.eriksonwilliam.fraudguard.application.CatalogoDeRegras;
+import dev.eriksonwilliam.fraudguard.application.CatalogoDeScore;
 import dev.eriksonwilliam.fraudguard.application.HistoricoDeTransacoes;
 import dev.eriksonwilliam.fraudguard.application.PublicadorDeEventos;
-import dev.eriksonwilliam.fraudguard.application.RegistroDeAvaliacoes;
+import dev.eriksonwilliam.fraudguard.application.RegistroDeDecisoes;
 import dev.eriksonwilliam.fraudguard.infrastructure.eventos.PublicadorDeEventosSpring;
 import dev.eriksonwilliam.fraudguard.infrastructure.memoria.HistoricoEmMemoria;
-import dev.eriksonwilliam.fraudguard.infrastructure.memoria.RegistroDeAvaliacoesEmMemoria;
+import dev.eriksonwilliam.fraudguard.infrastructure.memoria.RegistroDeDecisoesEmMemoria;
 import dev.eriksonwilliam.fraudguard.infrastructure.regras.CatalogoDeRegrasEmArquivo;
 import dev.eriksonwilliam.fraudguard.infrastructure.regras.LeitorDeConjuntoDeRegras;
+import dev.eriksonwilliam.fraudguard.infrastructure.score.CatalogoDeScoreEmArquivo;
+import dev.eriksonwilliam.fraudguard.infrastructure.score.LeitorDeModeloDeScore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -25,13 +28,18 @@ public class ConfiguracaoDoMotor {
     }
 
     @Bean
+    CatalogoDeScore catalogoDeScore(@Value("${fraudguard.score.versao-ativa}") int versaoAtiva, CatalogoDeRegras regras) {
+        return new CatalogoDeScoreEmArquivo(new LeitorDeModeloDeScore("score"), versaoAtiva, regras);
+    }
+
+    @Bean
     HistoricoDeTransacoes historicoDeTransacoes() {
         return new HistoricoEmMemoria();
     }
 
     @Bean
-    RegistroDeAvaliacoes registroDeAvaliacoes() {
-        return new RegistroDeAvaliacoesEmMemoria();
+    RegistroDeDecisoes registroDeDecisoes() {
+        return new RegistroDeDecisoesEmMemoria();
     }
 
     @Bean
@@ -41,10 +49,11 @@ public class ConfiguracaoDoMotor {
 
     @Bean
     AvaliarTransacao avaliarTransacao(
-            CatalogoDeRegras catalogo,
+            CatalogoDeRegras regras,
+            CatalogoDeScore score,
             HistoricoDeTransacoes historico,
-            RegistroDeAvaliacoes registro,
+            RegistroDeDecisoes registro,
             PublicadorDeEventos publicador) {
-        return new AvaliarTransacao(catalogo, historico, registro, publicador);
+        return new AvaliarTransacao(regras, score, historico, registro, publicador);
     }
 }
