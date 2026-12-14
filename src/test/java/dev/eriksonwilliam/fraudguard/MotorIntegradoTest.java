@@ -16,6 +16,7 @@ import dev.eriksonwilliam.fraudguard.infrastructure.sintetico.CasosDeDemonstraca
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
@@ -27,6 +28,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @RecordApplicationEvents
+@DirtiesContext
 class MotorIntegradoTest {
 
     @Autowired
