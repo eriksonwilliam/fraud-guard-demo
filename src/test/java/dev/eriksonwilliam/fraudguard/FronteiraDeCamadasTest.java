@@ -29,6 +29,13 @@ class FronteiraDeCamadasTest {
             "org.springframework.", "jakarta.", BASE + ".application.", BASE + ".infrastructure.");
     static final List<String> PROIBIDOS_NA_APLICACAO = List.of(BASE + ".infrastructure.");
 
+    /**
+     * Fronteira entre os contextos (ADR-003): a revisão humana depende da
+     * decisão, nunca o contrário. Avaliação e score não sabem que a revisão existe.
+     */
+    static final List<String> CONTEXTO_DA_AVALIACAO = List.of("regras", "score", "decisao");
+    static final List<String> PROIBIDOS_NA_AVALIACAO = List.of(BASE + ".domain.revisao.");
+
     private static final Pattern IMPORT = Pattern.compile("^\\s*import\\s+(?:static\\s+)?([\\w.]+(?:\\.\\*)?)\\s*;", Pattern.MULTILINE);
 
     @Test
@@ -39,6 +46,13 @@ class FronteiraDeCamadasTest {
     @Test
     void aplicacaoNaoDependeDaInfraestrutura() {
         assertThat(violacoes(RAIZ.resolve("application"), PROIBIDOS_NA_APLICACAO)).isEmpty();
+    }
+
+    @Test
+    void avaliacaoEScoreNaoDependemDaRevisao() {
+        for (String pacote : CONTEXTO_DA_AVALIACAO) {
+            assertThat(violacoes(RAIZ.resolve("domain").resolve(pacote), PROIBIDOS_NA_AVALIACAO)).as(pacote).isEmpty();
+        }
     }
 
     @Test
