@@ -86,6 +86,11 @@ o abriu.
 - Toda ação exige revisor e justificativa não vazia.
 - Ação fora da tabela é `ErroDeConflito`, e caso inexistente é
   `NaoEncontrado`. Na borda HTTP, serão 409 e 404.
+- Revisões simultâneas do mesmo caso produzem uma transição só. A que perde a
+  corrida é `ErroDeConflito` e não grava nada. Aberturas simultâneas guardam
+  um caso só.
+- Reavaliar uma transação cujo caso já está APROVADO ou RECUSADO devolve o
+  caso como está, sem reabrir.
 - A fila mostra os casos PENDENTE e ESCALADO, nesta ordem:
   1. escalados primeiro;
   2. maior score;
@@ -164,6 +169,8 @@ fumaça HTTP sobre o jar empacotado. Os testes incluem:
 - cada transição da revisão, as permitidas e as em conflito, e a trilha que
   só cresce;
 - ordem da fila independente da ordem de inserção, testada com embaralhamento;
+- abertura duplicada e revisões simultâneas, com intercalação determinística e
+  com threads reais: um caso, uma transição, o resto em conflito;
 - avaliação e score sem dependência da revisão;
 - fluxo integrado: avaliar, encaminhar, revisar e sair da fila.
 

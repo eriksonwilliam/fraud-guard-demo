@@ -29,6 +29,13 @@ transação não abre outro caso e não altera o existente: o caso revisa a
 decisão que o abriu, guardada inteira (score, explicação, regras acionadas e
 evidências). Não é preciso gerador de id.
 
+A idempotência vale também depois da conclusão. Reavaliar uma transação cujo
+caso está APROVADO ou RECUSADO devolve esse caso como está, sem reabrir e sem
+acrescentar nada à trilha, mesmo que a nova decisão tenha score maior.
+Repetir a ação que concluiu o caso (aprovar um caso aprovado) não é tratado
+como sucesso silencioso: é `ErroDeConflito`, como qualquer ação sobre um caso
+concluído, e a trilha não muda.
+
 ### Máquina de estados
 
 ```
@@ -75,6 +82,49 @@ A fila mostra os casos PENDENTE e ESCALADO, nesta ordem de prioridade:
 (testado com embaralhamento). Caso concluído sai da fila, mas continua
 consultável com a trilha completa (`ConsultarCasos.detalhe`).
 
+### Concorrência: abertura atômica e troca condicionada à versão
+
+Abertura e revisão podem chegar ao mesmo tempo: duas avaliações da mesma
+transação, ou dois revisores agindo sobre o mesmo caso. Ler, decidir e gravar
+em passos separados deixaria uma janela em que as duas operações "vencem" e a
+segunda apaga a primeira da trilha. Por isso a porta `RepositorioDeCasos` não
+tem gravação que sobrescreva sem conferir o que está guardado. As duas
+escritas são atômicas por caso:
+
+- **`abrirSeAusente(novo)`** guarda o caso só se o id ainda não existir e
+  devolve o que ficou guardado. Duas aberturas simultâneas guardam um caso e
+  devolvem o mesmo caso às duas.
+- **`substituir(lido, revisado)`** troca o caso só se o guardado ainda estiver
+  na versão lida; senão devolve `false` e não altera nada. A versão é o
+  tamanho da trilha (`Caso.versao()`): como a trilha só cresce, duas versões
+  do mesmo caso nunca têm o mesmo número, e não é preciso um contador à parte.
+
+`RevisarCaso` lê o caso, aplica a ação no domínio e tenta substituir. Se a
+troca falha, a ação termina em `ErroDeConflito` (409 na borda), **sem nova
+tentativa automática**. O revisor decidiu olhando um estado que não existe
+mais: se outro aprovou no meio, recusar por cima seria decidir às cegas. Ele
+precisa consultar o caso de novo. Duas revisões simultâneas do mesmo caso
+produzem, portanto, exatamente uma transição e um `ErroDeConflito`.
+
+Se a revisão concorrente já tiver gravado antes da leitura, o conflito vem da
+própria máquina de estados ("caso X está APROVADO e não aceita RECUSAR"). Em
+qualquer ordem, o resultado é o mesmo: uma transição.
+
+No adapter em memória, cada método é `synchronized` no repositório inteiro.
+Isso basta para a demonstração. Um adapter com banco faria o mesmo com chave
+primária no id (abertura) e `UPDATE ... WHERE id = ? AND versao = ?`
+(revisão), conferindo as linhas afetadas.
+
+Os testes de concorrência são determinísticos:
+
+- **Intercalação sem threads:** um repositório de teste executa a ação
+  concorrente exatamente entre a leitura e a gravação da ação em curso, que é
+  a janela da corrida. Assim a corrida é reproduzida sempre do mesmo jeito,
+  para a abertura, para aprovar contra recusar e para escalar contra aprovar.
+- **Disputa com threads reais:** oito threads largam juntas sobre o mesmo caso,
+  50 rodadas. O teste confere só o que não depende do escalonamento: um caso
+  aberto, e entre aprovações e recusas uma transição e sete conflitos.
+
 ### Fronteira entre contextos sem Spring Modulith
 
 O layout hexagonal por camada continua. A fronteira entre os contextos é
@@ -93,6 +143,17 @@ teste nesta fase.
 - **`AvaliarTransacao` abre o caso diretamente.** Um passo a menos, mas
   acopla a avaliação à revisão e inverte a direção da dependência entre os
   contextos.
+- **Trava pessimista por caso (lock durante a decisão).** Também dá uma
+  transição só. Mas segura a trava enquanto a decisão é calculada, e num banco
+  vira `SELECT ... FOR UPDATE` com transação longa. A troca condicionada à
+  versão não segura nada e falha cedo.
+- **Repetir a revisão automaticamente após conflito.** Esconderia do revisor
+  que outra pessoa decidiu antes. Escalar seguido de aprovar seria aceito sem
+  que o segundo revisor visse a escalada.
+- **Aprovar de novo um caso aprovado devolver sucesso (idempotência da
+  ação).** Pareceria inofensivo, mas a segunda aprovação teria outro autor e
+  outra justificativa, que não entrariam na trilha. O conflito explícito deixa
+  claro que a ação não foi registrada.
 - **Caso mutável com estado em campo.** Mais simples de escrever, mas
   permite mudar o estado sem deixar rastro. Com o caso imutável e o estado
   derivado da trilha, não existe estado sem registro.
