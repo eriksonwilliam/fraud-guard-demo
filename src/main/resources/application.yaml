@@ -1,6 +1,19 @@
 spring:
   application:
     name: fraud-guard-demo
+  mvc:
+    problemdetails:
+      # Erros do próprio Spring (JSON malformado, rota inexistente, método errado)
+      # também saem como ProblemDetail (RFC 9457), no mesmo formato dos de domínio.
+      enabled: true
+
+springdoc:
+  # Contrato em /docs/openapi.json e Swagger UI em /docs. Só a API de negócio, sem o actuator.
+  api-docs:
+    path: /docs/openapi.json
+  swagger-ui:
+    path: /docs
+  paths-to-match: /avaliacoes/**, /casos/**
 
 fraudguard:
   regras:
