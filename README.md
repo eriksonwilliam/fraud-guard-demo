@@ -5,18 +5,19 @@ motivos, revisão humana e contenção, sem dado real.
 
 A tese, a stack e as alternativas descartadas estão no
 [ADR-000](docs/adr/000-tese-e-stack.md). O motor de regras está no
-[ADR-001](docs/adr/001-motor-de-regras.md) e o score no
-[ADR-002](docs/adr/002-score-explicavel.md).
+[ADR-001](docs/adr/001-motor-de-regras.md), o score no
+[ADR-002](docs/adr/002-score-explicavel.md) e a revisão humana no
+[ADR-003](docs/adr/003-fila-de-revisao-humana.md).
 
 ## Estado
 
-**Fase 2 — score de risco explicável.** Uma transação fictícia é avaliada
+**Fase 3 — fila de revisão humana.** Uma transação fictícia é avaliada
 contra as regras em vigor e o histórico da conta. Cada regra acionada soma o
 seu peso a um score de 0 a 100, classificado em faixa de risco e acompanhado
-de uma explicação legível. A decisão registra as versões de regras e de
-modelo de score usadas, e cada contribuição tem motivo e evidência. A mesma
-entrada produz sempre o mesmo score e a mesma explicação. Ainda não há
-revisão humana (fase 3) nem endpoint HTTP de negócio.
+de uma explicação legível. Decisões de risco MÉDIO ou ALTO abrem um caso numa
+fila de revisão, onde uma pessoa aprova, recusa ou escala, sempre com
+justificativa. Cada ação fica numa trilha de auditoria que só cresce. Ainda
+não há papéis nem contenção (fase 4) nem endpoint HTTP de negócio.
 
 | Fase | Issue | Conteúdo |
 | --- | --- | --- |
@@ -70,6 +71,30 @@ Risco ALTO (75/100). Principais motivos: Valor acima do limite (+35),
 País fora do habitual da conta (+20), Horário atípico (+10). Mais 1 motivo somando +10.
 ```
 
+## Revisão humana
+
+Toda decisão MÉDIO ou ALTO abre um caso `caso-<transação>`; BAIXO não abre.
+Reavaliar a mesma transação não abre outro caso: o caso revisa a decisão que
+o abriu.
+
+| Estado | Aprovar | Recusar | Escalar |
+| --- | --- | --- | --- |
+| PENDENTE | APROVADO | RECUSADO | ESCALADO |
+| ESCALADO | APROVADO | RECUSADO | conflito |
+| APROVADO, RECUSADO | conflito | conflito | conflito |
+
+- Toda ação exige revisor e justificativa não vazia.
+- Ação fora da tabela é `ErroDeConflito`, e caso inexistente é
+  `NaoEncontrado`. Na borda HTTP, serão 409 e 404.
+- A fila mostra os casos PENDENTE e ESCALADO, nesta ordem:
+  1. escalados primeiro;
+  2. maior score;
+  3. o mais antigo;
+  4. id, para desempatar.
+- Caso concluído sai da fila e continua consultável, com a trilha completa.
+- Cada registro da trilha guarda a ação, o autor, a justificativa, o instante
+  (lido de um relógio injetado) e o estado resultante.
+
 ## Demonstração
 
 Os casos fictícios de
@@ -87,6 +112,10 @@ têm o resultado fixado em teste:
 | `varios-motivos` | R01, R03, R04, R05 | 75 | ALTO |
 | `primeira-transacao-no-exterior` | nenhuma (sem histórico, não há hábito para comparar) | 0 | BAIXO |
 | `pais-novo-de-madrugada` | R03, R04 | 30 | MÉDIO (limite exato) |
+
+Avaliados os nove casos, a fila de revisão fica `caso-demo-07` (75),
+`caso-demo-02` (35) e `caso-demo-09` (30). Escalar o `caso-demo-09` o leva
+ao topo.
 
 Para volume, `GeradorDeMassaSintetica` gera transações com semente fixa: a
 mesma semente produz a mesma massa em qualquer JVM.
@@ -131,7 +160,12 @@ fumaça HTTP sobre o jar empacotado. Os testes incluem:
 - cada limite de faixa do score (29/30 e 59/60);
 - propriedades sobre mil transações sintéticas: a soma das contribuições é o
   score, e score zero equivale a nenhum alerta;
-- imutabilidade das versões publicadas de regras e de modelo de score, por SHA-256.
+- imutabilidade das versões publicadas de regras e de modelo de score, por SHA-256;
+- cada transição da revisão, as permitidas e as em conflito, e a trilha que
+  só cresce;
+- ordem da fila independente da ordem de inserção, testada com embaralhamento;
+- avaliação e score sem dependência da revisão;
+- fluxo integrado: avaliar, encaminhar, revisar e sair da fila.
 
 ## Estrutura
 
@@ -140,14 +174,16 @@ src/main/java/dev/eriksonwilliam/fraudguard
 ├── domain/              transação, histórico e validação, sem framework e sem I/O
 │   ├── regras/          as cinco regras, conjunto versionado, motor e avaliação
 │   ├── score/           modelo de score, faixas, contribuições e calculadora
-│   └── decisao/         decisão (avaliação + score) e o evento TransacaoAvaliada
-├── application/         caso de uso AvaliarTransacao e as portas
+│   ├── decisao/         decisão (avaliação + score) e o evento TransacaoAvaliada
+│   └── revisao/         caso, estados, trilha de revisão e ordem da fila
+├── application/         casos de uso (avaliar, abrir, consultar, revisar) e portas
 └── infrastructure/
     ├── json/            leitura dos arquivos versionados
     ├── regras/          leitor do conjunto de regras
     ├── score/           leitor do modelo de score
-    ├── memoria/         histórico e trilha de decisões em memória
-    ├── eventos/         publicação de TransacaoAvaliada
+    ├── memoria/         histórico, decisões e casos em memória
+    ├── eventos/         publicação de TransacaoAvaliada e encaminhamento à revisão
+    ├── tempo/           relógio do sistema (UTC)
     └── sintetico/       massa sintética e casos de demonstração
 src/main/resources/regras/   conjuntos de regras publicados
 src/main/resources/score/    modelos de score publicados
