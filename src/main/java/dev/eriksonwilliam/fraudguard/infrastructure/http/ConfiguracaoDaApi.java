@@ -23,7 +23,7 @@ class ConfiguracaoDaApi {
                 .addSecurityItem(new SecurityRequirement().addList(BASIC))
                 .info(new Info()
                 .title("fraud-guard-demo")
-                .version("0.1.0")
+                .version("1.0.0")
                 .description("Antifraude demonstrativo: regras explicáveis, score com motivos e revisão humana. "
                         + "Só dados fictícios. HTTP Basic com papéis ANALISTA, REVISOR e ADMIN; cada papel inclui o anterior.")
                 .license(new License().name("MIT")));
