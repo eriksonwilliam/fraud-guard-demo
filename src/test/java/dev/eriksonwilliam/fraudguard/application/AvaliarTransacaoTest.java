@@ -33,8 +33,9 @@ class AvaliarTransacaoTest {
     private final HistoricoEmMemoria historico = new HistoricoEmMemoria();
     private final RegistroDeDecisoesEmMemoria registro = new RegistroDeDecisoesEmMemoria();
     private final List<TransacaoAvaliada> eventos = new ArrayList<>();
-    private final AvaliarTransacao avaliar =
-            new AvaliarTransacao(() -> CONJUNTO, () -> MODELO, historico, registro, eventos::add);
+    private final TelemetriaGravada telemetria = new TelemetriaGravada();
+    private final AvaliarTransacao avaliar = new AvaliarTransacao(() -> CONJUNTO, () -> MODELO, historico, registro,
+            eventos::add, telemetria, new RevisaoHumanaTest.RelogioQueAvanca());
 
     @Test
     void registraDecisaoAcrescentaAoHistoricoEPublicaEvento() {
@@ -49,6 +50,8 @@ class AvaliarTransacaoTest {
         assertThat(registro.daTransacao("tx-1")).containsExactly(decisao);
         assertThat(historico.daConta(primeira.contaId()).transacoes()).containsExactly(primeira);
         assertThat(eventos).containsExactly(TransacaoAvaliada.de(decisao));
+        // O relógio de teste avança um minuto por leitura: início e fim da avaliação.
+        assertThat(telemetria.avisos()).containsExactly("avaliada tx-1 em 60s");
     }
 
     @Test
@@ -80,5 +83,6 @@ class AvaliarTransacaoTest {
         assertThatThrownBy(() -> avaliar.executar(null))
                 .isInstanceOf(ErroDeValidacao.class).hasMessage("transação é obrigatório");
         assertThat(eventos).isEmpty();
+        assertThat(telemetria.avisos()).isEmpty();
     }
 }

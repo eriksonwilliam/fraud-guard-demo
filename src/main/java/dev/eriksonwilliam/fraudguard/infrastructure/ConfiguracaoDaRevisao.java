@@ -6,6 +6,7 @@ import dev.eriksonwilliam.fraudguard.application.RegistroDeDecisoes;
 import dev.eriksonwilliam.fraudguard.application.Relogio;
 import dev.eriksonwilliam.fraudguard.application.RepositorioDeCasos;
 import dev.eriksonwilliam.fraudguard.application.RevisarCaso;
+import dev.eriksonwilliam.fraudguard.application.Telemetria;
 import dev.eriksonwilliam.fraudguard.infrastructure.eventos.EncaminhamentoParaRevisao;
 import dev.eriksonwilliam.fraudguard.infrastructure.memoria.RepositorioDeCasosEmMemoria;
 import dev.eriksonwilliam.fraudguard.infrastructure.tempo.RelogioDoSistema;
@@ -28,8 +29,9 @@ public class ConfiguracaoDaRevisao {
     }
 
     @Bean
-    AbrirCaso abrirCaso(RegistroDeDecisoes decisoes, RepositorioDeCasos casos, Relogio relogio) {
-        return new AbrirCaso(decisoes, casos, relogio);
+    AbrirCaso abrirCaso(
+            RegistroDeDecisoes decisoes, RepositorioDeCasos casos, Relogio relogio, Telemetria telemetria) {
+        return new AbrirCaso(decisoes, casos, relogio, telemetria);
     }
 
     @Bean
@@ -38,8 +40,9 @@ public class ConfiguracaoDaRevisao {
     }
 
     @Bean
-    RevisarCaso revisarCaso(ConsultarCasos consulta, RepositorioDeCasos casos, Relogio relogio) {
-        return new RevisarCaso(consulta, casos, relogio);
+    RevisarCaso revisarCaso(
+            ConsultarCasos consulta, RepositorioDeCasos casos, Relogio relogio, Telemetria telemetria) {
+        return new RevisarCaso(consulta, casos, relogio, telemetria);
     }
 
     @Bean

@@ -13,7 +13,8 @@ public interface RepositorioDeCasos {
 
     /**
      * Guarda {@code novo} se ainda não houver caso com o mesmo id e devolve o
-     * caso que ficou guardado: o novo, ou o que já existia, intocado.
+     * caso que ficou guardado: a própria instância {@code novo}, ou a que já
+     * existia, intocada. Quem chama distingue os dois pela identidade.
      */
     Caso abrirSeAusente(Caso novo);
 

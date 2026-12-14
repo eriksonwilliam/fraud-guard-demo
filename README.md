@@ -8,12 +8,13 @@ A tese, a stack e as alternativas descartadas estão no
 [ADR-001](docs/adr/001-motor-de-regras.md), o score no
 [ADR-002](docs/adr/002-score-explicavel.md), a revisão humana no
 [ADR-003](docs/adr/003-fila-de-revisao-humana.md), a API HTTP no
-[ADR-004](docs/adr/004-api-http.md) e a segurança e a contenção no
-[ADR-005](docs/adr/005-seguranca-e-contencao.md).
+[ADR-004](docs/adr/004-api-http.md), a segurança e a contenção no
+[ADR-005](docs/adr/005-seguranca-e-contencao.md) e a observabilidade no
+[ADR-006](docs/adr/006-observabilidade.md).
 
 ## Estado
 
-**Fase 4 — segurança e contenção.** Uma transação fictícia é avaliada
+**Fase 5 — observabilidade e testes.** Uma transação fictícia é avaliada
 contra as regras em vigor e o histórico da conta. Cada regra acionada soma o
 seu peso a um score de 0 a 100, classificado em faixa de risco e acompanhado
 de uma explicação legível. Decisões de risco MÉDIO ou ALTO abrem um caso numa
@@ -21,8 +22,9 @@ fila de revisão, onde uma pessoa aprova, recusa ou escala, sempre com
 justificativa. Cada ação fica numa trilha de auditoria que só cresce. Tudo isso
 está exposto por HTTP, com o contrato OpenAPI em `/docs`, atrás de HTTP Basic,
 com papéis e limite de taxa. Um admin pode conter uma conta fictícia (bloqueio
-simulado, reversível e auditado). Ainda não há logs estruturados nem métricas
-de negócio (fase 5).
+simulado, reversível e auditado). Cada decisão, revisão, contenção e recusa
+vira uma linha de log em JSON e um contador. O log não leva valor,
+justificativa nem credencial, e cada requisição tem um id de correlação.
 
 | Fase | Issue | Conteúdo |
 | --- | --- | --- |
@@ -189,6 +191,47 @@ curl -s -u "admin-demo-01:$FRAUDGUARD_SENHA_ADMIN" -X POST \
 
 Dinheiro vai em centavos e instantes em ISO-8601 UTC.
 
+## Observabilidade
+
+Os casos de uso avisam a porta `Telemetria` depois que o fato está gravado.
+O adapter transforma cada aviso numa linha de log e num contador
+([ADR-006](docs/adr/006-observabilidade.md)).
+
+- **Log:** sai em JSON (ECS), uma linha por evento, com o campo `evento`
+  (`transacao_avaliada`, `caso_aberto`, `caso_revisado`, `contencao_alterada`,
+  `requisicao_recusada`). Ele leva só ids fictícios, versões, enums e o nome
+  do usuário de demonstração; valor, justificativa, explicação e credencial
+  nunca entram.
+- **Correlação:** toda requisição tem um id, o `X-Request-Id` recebido (até
+  64 caracteres de `[A-Za-z0-9._-]`) ou um UUID gerado. Ele aparece em toda
+  linha de log da requisição e volta no cabeçalho da resposta, inclusive em
+  respostas de erro.
+- **Métricas:** ficam em `/actuator/metrics`, só para ADMIN:
+
+  | Métrica | Etiquetas |
+  | --- | --- |
+  | `fraudguard.decisoes` | `resultado`, `faixa` |
+  | `fraudguard.avaliacao.duracao` | — |
+  | `fraudguard.regras.acionadas` | `regra` |
+  | `fraudguard.casos.abertos` | `faixa` |
+  | `fraudguard.casos.revisoes` | `acao`, `estado` |
+  | `fraudguard.contencoes` | `acao` |
+  | `fraudguard.requisicoes.recusadas` | `motivo` (`NAO_AUTENTICADO`, `SEM_PERMISSAO`, `LIMITE_EXCEDIDO`) |
+
+- **Health:** `/actuator/health/liveness` e `/readiness` continuam abertos e
+  sem detalhes.
+
+```bash
+curl -s -u "admin-demo-01:$FRAUDGUARD_SENHA_ADMIN" \
+  'http://127.0.0.1:8080/actuator/metrics/fraudguard.decisoes?tag=faixa:MEDIO'
+# {"name":"fraudguard.decisoes","measurements":[{"statistic":"COUNT","value":1.0}],...}
+```
+
+Tracing distribuído não entra: num monólito sem chamada a outro serviço, o id
+de correlação no log mostra o mesmo. O ADR-006 descreve como migrar para
+OpenTelemetry. Os dados continuam em memória, porque a persistência não faz
+parte desta fase.
+
 ## Demonstração
 
 Os casos fictícios de
@@ -221,7 +264,8 @@ mesma semente produz a mesma massa em qualquer JVM.
 ## Stack
 
 - Java 25 (Temurin)
-- Spring Boot 4.2.0 (WebMVC e Actuator)
+- Spring Boot 4.2.0 (WebMVC, Actuator e log estruturado ECS)
+- Micrometer (métricas, via Actuator)
 - Spring Security 7.2 (HTTP Basic e papéis)
 - springdoc-openapi 3.3.0 (contrato e Swagger UI em `/docs`)
 - Maven 3.9.16 via wrapper
@@ -239,6 +283,7 @@ export FRAUDGUARD_SENHA_ADMIN="$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 
 ./mvnw spring-boot:run
 curl http://127.0.0.1:8080/actuator/health/readiness   # {"status":"UP"}
+# O log sai em JSON, uma linha por evento; para ler: ./mvnw spring-boot:run | jq -R 'fromjson? // .'
 # Swagger UI: http://127.0.0.1:8080/docs (botão Authorize para o HTTP Basic)
 ```
 
@@ -254,12 +299,15 @@ scripts/verificar.sh
 O script roda o mesmo que a CI: build limpo, testes, gate de cobertura e uma
 fumaça HTTP sobre o jar empacotado. A fumaça confere que o jar não sobe sem
 senha, sobe com senhas aleatórias e percorre 401, 403, o fluxo de revisão com
-um caso escalado concluído por admin, o ciclo da contenção e o `/docs`. Os
+um caso escalado concluído por admin, o ciclo da contenção, as métricas só
+para admin, o id de correlação, o log em JSON sem justificativa e o `/docs`. Os
 testes geram senhas aleatórias a cada execução (`CredenciaisDeTeste`). Eles
 incluem:
 
-- health por HTTP real numa porta aleatória, com o actuator fechado;
-- direção das dependências entre `domain`, `application` e `infrastructure`;
+- health por HTTP real numa porta aleatória, com o resto do actuator fechado e
+  as métricas exigindo credencial;
+- direção das dependências entre `domain`, `application` e `infrastructure`,
+  com a aplicação sem Spring, SLF4J nem Micrometer;
 - varredura de todo arquivo versionável atrás de dado real ou segredo;
 - cada regra no limite exato, logo abaixo e logo acima;
 - determinismo: repetição e ordem embaralhada das regras dão a mesma avaliação
@@ -284,7 +332,16 @@ incluem:
 - contenção: aplicar, reverter, aplicar de novo, os 409, a auditoria e a
   aplicação simultânea (um 201 e o resto 409);
 - o balde do limite de taxa com relógio controlado, e o 429 com `Retry-After`;
-- avaliação, score e revisão sem dependência da contenção.
+- avaliação, score e revisão sem dependência da contenção;
+- telemetria só do fato gravado: corrida perdida, ação recusada e reabertura
+  não viram aviso, e oito threads disputando um caso geram um aviso só;
+- cada linha de log com os campos combinados e cada contador com as etiquetas,
+  sem a justificativa;
+- o id de correlação aceito, recusado (espaço, quebra de linha, mais de 64
+  caracteres) ou gerado, e o MDC limpo mesmo quando a requisição falha;
+- os cenários críticos por HTTP real (aprovar, escalar e concluir como admin,
+  conter e reverter, recusas), conferidos pelas métricas e pelo log
+  capturado, sem justificativa, valor nem senha.
 
 ## Estrutura
 
@@ -296,10 +353,11 @@ src/main/java/dev/eriksonwilliam/fraudguard
 │   ├── decisao/         decisão (avaliação + score) e o evento TransacaoAvaliada
 │   ├── revisao/         caso, estados, trilha de revisão e ordem da fila
 │   └── contencao/       contenção simulada de conta e a trilha de auditoria
-├── application/         casos de uso (avaliar, revisar, conter, limitar taxa) e portas
+├── application/         casos de uso (avaliar, revisar, conter, limitar taxa) e portas, inclusive Telemetria
 └── infrastructure/
     ├── http/            API HTTP, erros em ProblemDetail e cabeçalho do OpenAPI
     ├── seguranca/       HTTP Basic, papéis, usuários da demonstração e limite de taxa
+    ├── observabilidade/ log estruturado, métricas Micrometer e id de correlação
     ├── json/            leitura dos arquivos versionados
     ├── regras/          leitor do conjunto de regras
     ├── score/           leitor do modelo de score

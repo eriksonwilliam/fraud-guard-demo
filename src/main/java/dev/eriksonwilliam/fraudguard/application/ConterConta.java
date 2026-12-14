@@ -18,10 +18,12 @@ public final class ConterConta {
 
     private final RepositorioDeContencoes contencoes;
     private final Relogio relogio;
+    private final Telemetria telemetria;
 
-    public ConterConta(RepositorioDeContencoes contencoes, Relogio relogio) {
+    public ConterConta(RepositorioDeContencoes contencoes, Relogio relogio, Telemetria telemetria) {
         this.contencoes = contencoes;
         this.relogio = relogio;
+        this.telemetria = telemetria;
     }
 
     public Contencao aplicar(String contaId, Usuario quem, String justificativa) {
@@ -32,6 +34,7 @@ public final class ConterConta {
             if (!contencoes.criarSeAusente(nova)) {
                 throw alteradaNoMeio(contaId);
             }
+            telemetria.contencaoAlterada(nova);
             return nova;
         }
         return substituir(lida.get(), lida.get().aplicar(quem, justificativa, relogio.agora()));
@@ -48,6 +51,7 @@ public final class ConterConta {
         if (!contencoes.substituir(lida, nova)) {
             throw alteradaNoMeio(lida.contaId());
         }
+        telemetria.contencaoAlterada(nova);
         return nova;
     }
 

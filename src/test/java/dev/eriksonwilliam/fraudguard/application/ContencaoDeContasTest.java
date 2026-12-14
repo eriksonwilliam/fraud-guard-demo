@@ -69,7 +69,8 @@ class ContencaoDeContasTest {
     static final Usuario ADMIN = admin("admin-demo-01");
 
     private final RepositorioQueIntercala contencoes = new RepositorioQueIntercala();
-    private final ConterConta conter = new ConterConta(contencoes, new RevisaoHumanaTest.RelogioQueAvanca());
+    private final TelemetriaGravada telemetria = new TelemetriaGravada();
+    private final ConterConta conter = new ConterConta(contencoes, new RevisaoHumanaTest.RelogioQueAvanca(), telemetria);
     private final ConsultarContencoes consulta = new ConsultarContencoes(contencoes);
 
     @Test
@@ -86,6 +87,8 @@ class ContencaoDeContasTest {
         assertThat(reaplicada.trilha()).extracting(RegistroDeContencao::acao)
                 .containsExactly(AcaoDeContencao.APLICAR, AcaoDeContencao.REVERTER, AcaoDeContencao.APLICAR);
         assertThat(consulta.todas()).containsExactly(reaplicada);
+        assertThat(telemetria.avisos()).containsExactly(
+                "contencao conta-1 APLICAR", "contencao conta-1 REVERTER", "contencao conta-1 APLICAR");
     }
 
     @Test
@@ -99,6 +102,7 @@ class ContencaoDeContasTest {
         assertThatThrownBy(() -> conter.aplicar("conta-1", revisor("revisor-demo-01"), "j"))
                 .isInstanceOf(ErroDeAutorizacao.class);
         assertThat(consulta.todas()).isEmpty();
+        assertThat(telemetria.avisos()).isEmpty();
     }
 
     @Test
@@ -111,6 +115,7 @@ class ContencaoDeContasTest {
 
         assertThat(consulta.todas()).singleElement().satisfies(contencao ->
                 assertThat(contencao.trilha()).extracting(RegistroDeContencao::justificativa).containsExactly("primeiro"));
+        assertThat(telemetria.avisos()).containsExactly("contencao conta-1 APLICAR");
     }
 
     @Test
@@ -122,5 +127,6 @@ class ContencaoDeContasTest {
 
         assertThat(consulta.todas().getFirst().trilha()).extracting(RegistroDeContencao::justificativa)
                 .containsExactly("suspeita", "primeiro");
+        assertThat(telemetria.avisos()).containsExactly("contencao conta-1 APLICAR", "contencao conta-1 REVERTER");
     }
 }

@@ -21,11 +21,13 @@ public final class RevisarCaso {
     private final ConsultarCasos consulta;
     private final RepositorioDeCasos casos;
     private final Relogio relogio;
+    private final Telemetria telemetria;
 
-    public RevisarCaso(ConsultarCasos consulta, RepositorioDeCasos casos, Relogio relogio) {
+    public RevisarCaso(ConsultarCasos consulta, RepositorioDeCasos casos, Relogio relogio, Telemetria telemetria) {
         this.consulta = consulta;
         this.casos = casos;
         this.relogio = relogio;
+        this.telemetria = telemetria;
     }
 
     public Caso aprovar(String casoId, Usuario revisor, String justificativa) {
@@ -46,6 +48,7 @@ public final class RevisarCaso {
         if (!casos.substituir(lido, revisado)) {
             throw new ErroDeConflito("caso " + casoId + " foi alterado por outra revisão enquanto esta era decidida");
         }
+        telemetria.casoRevisado(revisado);
         return revisado;
     }
 }

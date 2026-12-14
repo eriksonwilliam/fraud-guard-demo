@@ -60,7 +60,9 @@ public class ConfiguracaoDeSeguranca {
                         .accessDeniedHandler(semPermissao))
                 .addFilterBefore(new FiltroDeLimiteDeTaxa(limitarTaxa, erros), BasicAuthenticationFilter.class)
                 .authorizeHttpRequests(rotas -> rotas
-                        // Do actuator só o health está exposto (application.yaml); o resto responde 404.
+                        // Métricas só para ADMIN (ADR-006). Do resto do actuator só o
+                        // health está exposto (application.yaml); o que sobra responde 404.
+                        .requestMatchers("/actuator/metrics", "/actuator/metrics/**").hasRole(Papel.ADMIN.name())
                         .requestMatchers("/actuator/**", "/docs", "/docs/**", "/swagger-ui/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/casos/*/aprovacao", "/casos/*/recusa", "/casos/*/escalada")
                         .hasRole(Papel.REVISOR.name())

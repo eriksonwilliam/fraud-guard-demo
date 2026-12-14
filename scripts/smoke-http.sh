@@ -7,6 +7,7 @@
 #   - confere o 401 sem credencial e o 403 de papel insuficiente;
 #   - avalia uma transação fictícia MÉDIO, escala o caso e o conclui como admin;
 #   - aplica e reverte contenção na conta;
+#   - confere as métricas só para admin, o id de correlação e o log em JSON sem justificativa;
 #   - confere o contrato em /docs.
 # Uso: scripts/smoke-http.sh [caminho-do-jar]
 set -euo pipefail
@@ -83,6 +84,14 @@ expect "admin contém conta: 201" "$(status -u "$admin" -X POST -H "$json" -d "$
 expect "avaliação de conta contida" "$(curl -s -u "$analista" -X POST -H "$json" -d "${transacao/tx-fumaca-01/tx-fumaca-02}" "$base/avaliacoes" | grep -o '"contaContida":true' || true)" '"contaContida":true'
 expect "admin reverte contenção: 200" "$(status -u "$admin" -X POST -H "$json" -d "$justificativa" "$base/contas/conta-fumaca-01/contencao/reversao")" 200
 expect "auditoria da contenção" "$(curl -s -u "$admin" "$base/contencoes" | grep -o '"acao":"[A-Z]*"' | tr '\n' ' ')" '"acao":"APLICAR" "acao":"REVERTER" '
+
+# Observabilidade (ADR-006).
+expect "métricas sem credencial: 401" "$(status "$base/actuator/metrics")" 401
+expect "métricas para analista: 403" "$(status -u "$analista" "$base/actuator/metrics")" 403
+expect "decisões contadas nas métricas" "$(curl -s -u "$admin" "$base/actuator/metrics/fraudguard.decisoes" | grep -o '"statistic":"COUNT","value":2.0' || true)" '"statistic":"COUNT","value":2.0'
+expect "id de correlação devolvido" "$(curl -s -o /dev/null -D - -u "$analista" -H 'X-Request-Id: fumaca-req-01' "$base/casos" | tr -d '\r' | grep -i '^x-request-id:' || true)" 'X-Request-Id: fumaca-req-01'
+expect "log JSON com a avaliação correlacionada" "$(grep '"evento":"transacao_avaliada"' "$log" | grep -c '"requestId":"' || true)" 2
+expect "log sem justificativa" "$(grep -c 'conferido com o titular' "$log" || true)" 0
 
 expect "Swagger UI em /docs sem credencial: 200" "$(status -L "$base/docs")" 200
 expect "contrato em /docs/openapi.json" "$(curl -s "$base/docs/openapi.json" | grep -o '"/contas/{contaId}/contencao"' || true)" '"/contas/{contaId}/contencao"'

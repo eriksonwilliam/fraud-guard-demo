@@ -38,9 +38,10 @@ class RevisaoHumanaTest {
     private final RegistroDeDecisoesEmMemoria decisoes = new RegistroDeDecisoesEmMemoria();
     private final RepositorioDeCasosEmMemoria casos = new RepositorioDeCasosEmMemoria();
     private final RelogioQueAvanca relogio = new RelogioQueAvanca();
-    private final AbrirCaso abrir = new AbrirCaso(decisoes, casos, relogio);
+    private final TelemetriaGravada telemetria = new TelemetriaGravada();
+    private final AbrirCaso abrir = new AbrirCaso(decisoes, casos, relogio, telemetria);
     private final ConsultarCasos consulta = new ConsultarCasos(casos);
-    private final RevisarCaso revisar = new RevisarCaso(consulta, casos, relogio);
+    private final RevisarCaso revisar = new RevisarCaso(consulta, casos, relogio, telemetria);
 
     @Test
     void decisaoMediaOuAltaAbreCasoNaFila() {
@@ -60,6 +61,7 @@ class RevisaoHumanaTest {
 
         assertThat(abrir.executar("tx-baixo")).isEmpty();
         assertThat(casos.todos()).isEmpty();
+        assertThat(telemetria.avisos()).isEmpty();
     }
 
     @Test
@@ -74,6 +76,7 @@ class RevisaoHumanaTest {
         assertThat(segundo).contains(primeiro);
         assertThat(consulta.detalhe("caso-tx-1").decisao()).isEqualTo(original);
         assertThat(casos.todos()).hasSize(1);
+        assertThat(telemetria.avisos()).containsExactly("aberto caso-tx-1");
     }
 
     @Test
@@ -119,6 +122,8 @@ class RevisaoHumanaTest {
         Caso recusado = revisar.recusar("caso-tx-medio", admin("admin-demo-01"), "fraude confirmada na segunda análise");
         assertThat(recusado.estado()).isEqualTo(EstadoDoCaso.RECUSADO);
         assertThat(consulta.fila()).extracting(Caso::id).containsExactly("caso-tx-alto");
+        assertThat(telemetria.avisos()).containsExactly("aberto caso-tx-medio", "aberto caso-tx-alto",
+                "revisado caso-tx-medio ESCALADO", "revisado caso-tx-medio RECUSADO");
     }
 
     @Test
@@ -134,6 +139,7 @@ class RevisaoHumanaTest {
         assertThatThrownBy(() -> revisar.escalar("caso-tx-1", revisor("revisor-demo-02"), "de novo"))
                 .isInstanceOf(ErroDeConflito.class);
         assertThat(consulta.detalhe("caso-tx-1")).isEqualTo(recusado);
+        assertThat(telemetria.avisos()).containsExactly("aberto caso-tx-1", "revisado caso-tx-1 RECUSADO");
     }
 
     @Test

@@ -46,17 +46,24 @@ fraudguard:
       capacidade: 120
       reposicao-por-minuto: 120
 
+logging:
+  structured:
+    # Log em JSON (ECS), uma linha por evento, com o id de correlação da
+    # requisição. Formato nativo do Spring Boot, sem biblioteca a mais (ADR-006).
+    format:
+      console: ecs
+
 server:
   # Só loopback: HTTP Basic sem TLS só é aceitável sem sair da máquina.
   address: 127.0.0.1
   port: 8080
 
 management:
-  # Do actuator só o health fica exposto, sem detalhes.
+  # Do actuator só o health, aberto e sem detalhes, e as métricas, só para ADMIN (ADR-006).
   endpoints:
     web:
       exposure:
-        include: health
+        include: health, metrics
   endpoint:
     health:
       probes:

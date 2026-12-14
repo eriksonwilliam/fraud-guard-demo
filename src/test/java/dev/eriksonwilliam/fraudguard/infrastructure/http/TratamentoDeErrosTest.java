@@ -2,6 +2,7 @@ package dev.eriksonwilliam.fraudguard.infrastructure.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.eriksonwilliam.fraudguard.application.TelemetriaGravada;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ProblemDetail;
 
@@ -10,7 +11,7 @@ class TratamentoDeErrosTest {
 
     @Test
     void erroInesperadoE500GenericoSemAMensagemInterna() {
-        ProblemDetail problema = new TratamentoDeErros().inesperado(new IllegalStateException("detalhe interno sensível"));
+        ProblemDetail problema = new TratamentoDeErros(new TelemetriaGravada()).inesperado(new IllegalStateException("detalhe interno sensível"));
 
         assertThat(problema.getStatus()).isEqualTo(500);
         assertThat(problema.getTitle()).isEqualTo("Erro interno");
