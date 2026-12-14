@@ -13,8 +13,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
  * Sobe a aplicação inteira numa porta real e fala HTTP com ela, como um
- * orquestrador faria: liveness e readiness respondem UP e nada além do health
- * fica exposto no actuator.
+ * orquestrador faria: liveness e readiness respondem UP e, do actuator, só o
+ * health fica aberto. As métricas exigem ADMIN (ObservabilidadeHttpTest).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HealthEndpointTest {
@@ -51,9 +51,14 @@ class HealthEndpointTest {
 
     @Test
     void endpointsSensiveisDoActuatorNaoFicamExpostos() throws Exception {
-        for (String caminho : new String[] {"/actuator/env", "/actuator/beans", "/actuator/configprops", "/actuator/metrics"}) {
+        for (String caminho : new String[] {"/actuator/env", "/actuator/beans", "/actuator/configprops", "/actuator/info"}) {
             assertThat(get(caminho).statusCode()).as(caminho).isEqualTo(404);
         }
+    }
+
+    @Test
+    void metricasNaoFicamAbertas() throws Exception {
+        assertThat(get("/actuator/metrics").statusCode()).isEqualTo(401);
     }
 
     private HttpResponse<String> get(String caminho) throws IOException, InterruptedException {

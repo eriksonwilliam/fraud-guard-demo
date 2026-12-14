@@ -6,6 +6,8 @@ import dev.eriksonwilliam.fraudguard.application.CatalogoDeScore;
 import dev.eriksonwilliam.fraudguard.application.HistoricoDeTransacoes;
 import dev.eriksonwilliam.fraudguard.application.PublicadorDeEventos;
 import dev.eriksonwilliam.fraudguard.application.RegistroDeDecisoes;
+import dev.eriksonwilliam.fraudguard.application.Relogio;
+import dev.eriksonwilliam.fraudguard.application.Telemetria;
 import dev.eriksonwilliam.fraudguard.infrastructure.eventos.PublicadorDeEventosSpring;
 import dev.eriksonwilliam.fraudguard.infrastructure.memoria.HistoricoEmMemoria;
 import dev.eriksonwilliam.fraudguard.infrastructure.memoria.RegistroDeDecisoesEmMemoria;
@@ -53,7 +55,9 @@ public class ConfiguracaoDoMotor {
             CatalogoDeScore score,
             HistoricoDeTransacoes historico,
             RegistroDeDecisoes registro,
-            PublicadorDeEventos publicador) {
-        return new AvaliarTransacao(regras, score, historico, registro, publicador);
+            PublicadorDeEventos publicador,
+            Telemetria telemetria,
+            Relogio relogio) {
+        return new AvaliarTransacao(regras, score, historico, registro, publicador, telemetria, relogio);
     }
 }

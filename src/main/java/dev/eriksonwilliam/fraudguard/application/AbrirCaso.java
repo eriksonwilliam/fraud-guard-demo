@@ -22,11 +22,13 @@ public final class AbrirCaso {
     private final RegistroDeDecisoes decisoes;
     private final RepositorioDeCasos casos;
     private final Relogio relogio;
+    private final Telemetria telemetria;
 
-    public AbrirCaso(RegistroDeDecisoes decisoes, RepositorioDeCasos casos, Relogio relogio) {
+    public AbrirCaso(RegistroDeDecisoes decisoes, RepositorioDeCasos casos, Relogio relogio, Telemetria telemetria) {
         this.decisoes = decisoes;
         this.casos = casos;
         this.relogio = relogio;
+        this.telemetria = telemetria;
     }
 
     /** Vazio quando a decisão não exige revisão. */
@@ -40,6 +42,12 @@ public final class AbrirCaso {
         if (!Caso.exigeRevisao(decisao)) {
             return Optional.empty();
         }
-        return Optional.of(casos.abrirSeAusente(Caso.abrir(decisao, relogio.agora())));
+        Caso novo = Caso.abrir(decisao, relogio.agora());
+        Caso guardado = casos.abrirSeAusente(novo);
+        // Mesma instância: foi esta chamada que abriu. Reabrir um caso existente não é evento.
+        if (guardado == novo) {
+            telemetria.casoAberto(guardado);
+        }
+        return Optional.of(guardado);
     }
 }

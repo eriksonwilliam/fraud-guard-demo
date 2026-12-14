@@ -1,6 +1,8 @@
 package dev.eriksonwilliam.fraudguard.infrastructure.http;
 
 import dev.eriksonwilliam.fraudguard.application.LimiteExcedido;
+import dev.eriksonwilliam.fraudguard.application.MotivoDeRecusa;
+import dev.eriksonwilliam.fraudguard.application.Telemetria;
 import dev.eriksonwilliam.fraudguard.domain.ErroDeAutorizacao;
 import dev.eriksonwilliam.fraudguard.domain.ErroDeConflito;
 import dev.eriksonwilliam.fraudguard.domain.ErroDeValidacao;
@@ -25,11 +27,20 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * advice: com dois advices, o {@code Exception} genérico daqui poderia capturar
  * esses erros antes e devolvê-los como 500. A segurança e o limite de taxa,
  * que agem antes do controller, também entregam seus erros a este advice.
+ *
+ * <p>401, 403 e 429 avisam a telemetria: tentativa de senha e varredura de
+ * rotas só aparecem para quem opera se forem contadas.
  */
 @RestControllerAdvice
 class TratamentoDeErros extends ResponseEntityExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(TratamentoDeErros.class);
+
+    private final Telemetria telemetria;
+
+    TratamentoDeErros(Telemetria telemetria) {
+        this.telemetria = telemetria;
+    }
 
     @ExceptionHandler(ErroDeValidacao.class)
     ProblemDetail validacao(ErroDeValidacao erro) {
@@ -49,6 +60,7 @@ class TratamentoDeErros extends ResponseEntityExceptionHandler {
     /** Mesma resposta para usuário inexistente e senha errada: o 401 não revela quais usuários existem. */
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<ProblemDetail> naoAutenticado(AuthenticationException erro) {
+        telemetria.requisicaoRecusada(MotivoDeRecusa.NAO_AUTENTICADO);
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .header(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"fraud-guard-demo\"")
                 .body(problema(HttpStatus.UNAUTHORIZED, "Não autenticado", "credenciais ausentes ou inválidas"));
@@ -57,17 +69,20 @@ class TratamentoDeErros extends ResponseEntityExceptionHandler {
     /** Rota que o papel não alcança. */
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail rotaSemPermissao(AccessDeniedException erro) {
+        telemetria.requisicaoRecusada(MotivoDeRecusa.SEM_PERMISSAO);
         return problema(HttpStatus.FORBIDDEN, "Sem permissão", "o papel do usuário não permite esta operação");
     }
 
     /** Regra de papel do domínio, como só ADMIN concluir caso ESCALADO. */
     @ExceptionHandler(ErroDeAutorizacao.class)
     ProblemDetail acaoSemPermissao(ErroDeAutorizacao erro) {
+        telemetria.requisicaoRecusada(MotivoDeRecusa.SEM_PERMISSAO);
         return problema(HttpStatus.FORBIDDEN, "Sem permissão", erro.getMessage());
     }
 
     @ExceptionHandler(LimiteExcedido.class)
     ResponseEntity<ProblemDetail> limiteExcedido(LimiteExcedido erro) {
+        telemetria.requisicaoRecusada(MotivoDeRecusa.LIMITE_EXCEDIDO);
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, Long.toString(erro.segundosParaTentarDeNovo()))
                 .body(problema(HttpStatus.TOO_MANY_REQUESTS, "Limite de requisições", erro.getMessage()));

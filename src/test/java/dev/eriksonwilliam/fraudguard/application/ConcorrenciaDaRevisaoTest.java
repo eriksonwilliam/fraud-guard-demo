@@ -84,9 +84,10 @@ class ConcorrenciaDaRevisaoTest {
     private final RegistroDeDecisoesEmMemoria decisoes = new RegistroDeDecisoesEmMemoria();
     private final RepositorioQueIntercala casos = new RepositorioQueIntercala();
     private final Relogio relogio = new RevisaoHumanaTest.RelogioQueAvanca();
-    private final AbrirCaso abrir = new AbrirCaso(decisoes, casos, relogio);
+    private final TelemetriaGravada telemetria = new TelemetriaGravada();
+    private final AbrirCaso abrir = new AbrirCaso(decisoes, casos, relogio, telemetria);
     private final ConsultarCasos consulta = new ConsultarCasos(casos);
-    private final RevisarCaso revisar = new RevisarCaso(consulta, casos, relogio);
+    private final RevisarCaso revisar = new RevisarCaso(consulta, casos, relogio, telemetria);
 
     @Test
     void aberturaConcorrenteDaMesmaTransacaoGuardaUmCasoSoEDevolveOMesmoAosDois() {
@@ -99,6 +100,7 @@ class ConcorrenciaDaRevisaoTest {
         assertThat(devolvido).isEqualTo(doConcorrente.getFirst());
         assertThat(casos.todos()).containsExactly(devolvido);
         assertThat(devolvido.trilha()).extracting(RegistroDeRevisao::acao).containsExactly(AcaoDeRevisao.ABRIR);
+        assertThat(telemetria.avisos()).containsExactly("aberto caso-tx-1");
     }
 
     @Test
@@ -115,6 +117,7 @@ class ConcorrenciaDaRevisaoTest {
         assertThat(guardado.estado()).isEqualTo(EstadoDoCaso.RECUSADO);
         assertThat(guardado.trilha()).extracting(RegistroDeRevisao::autor)
                 .containsExactly(Caso.SISTEMA, "revisor-demo-02");
+        assertThat(telemetria.avisos()).containsExactly("aberto caso-tx-1", "revisado caso-tx-1 RECUSADO");
     }
 
     @Test
@@ -168,7 +171,8 @@ class ConcorrenciaDaRevisaoTest {
             RegistroDeDecisoesEmMemoria decisoesDaRodada = new RegistroDeDecisoesEmMemoria();
             RepositorioDeCasosEmMemoria casosDaRodada = new RepositorioDeCasosEmMemoria();
             decisoesDaRodada.registrar(decisaoComScore("tx-1", 35));
-            AbrirCaso abrirDaRodada = new AbrirCaso(decisoesDaRodada, casosDaRodada, () -> T0);
+            TelemetriaGravada telemetriaDaRodada = new TelemetriaGravada();
+            AbrirCaso abrirDaRodada = new AbrirCaso(decisoesDaRodada, casosDaRodada, () -> T0, telemetriaDaRodada);
 
             List<Caso> devolvidos = emDisputa(() -> abrirDaRodada.executar("tx-1").orElseThrow()).sucessos();
 
@@ -176,6 +180,7 @@ class ConcorrenciaDaRevisaoTest {
             assertThat(casosDaRodada.todos()).hasSize(1);
             Caso guardado = casosDaRodada.todos().getFirst();
             assertThat(devolvidos).allSatisfy(caso -> assertThat(caso).isSameAs(guardado));
+            assertThat(telemetriaDaRodada.avisos()).containsExactly("aberto caso-tx-1");
         }
     }
 
@@ -184,7 +189,9 @@ class ConcorrenciaDaRevisaoTest {
         for (int rodada = 0; rodada < RODADAS; rodada++) {
             RepositorioDeCasosEmMemoria casosDaRodada = new RepositorioDeCasosEmMemoria();
             casosDaRodada.abrirSeAusente(Caso.abrir(decisaoComScore("tx-1", 35), T0));
-            RevisarCaso revisarDaRodada = new RevisarCaso(new ConsultarCasos(casosDaRodada), casosDaRodada, () -> T0);
+            TelemetriaGravada telemetriaDaRodada = new TelemetriaGravada();
+            RevisarCaso revisarDaRodada = new RevisarCaso(
+                    new ConsultarCasos(casosDaRodada), casosDaRodada, () -> T0, telemetriaDaRodada);
             AtomicInteger proximo = new AtomicInteger();
 
             Disputa disputa = emDisputa(() -> {
@@ -200,6 +207,7 @@ class ConcorrenciaDaRevisaoTest {
             Caso guardado = casosDaRodada.porId("caso-tx-1").orElseThrow();
             assertThat(guardado).isEqualTo(disputa.sucessos().getFirst());
             assertThat(guardado.trilha()).hasSize(2);
+            assertThat(telemetriaDaRodada.avisos()).containsExactly("revisado caso-tx-1 " + guardado.estado());
         }
     }
 

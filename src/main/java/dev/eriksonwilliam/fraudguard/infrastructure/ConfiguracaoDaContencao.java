@@ -4,6 +4,7 @@ import dev.eriksonwilliam.fraudguard.application.ConsultarContencoes;
 import dev.eriksonwilliam.fraudguard.application.ConterConta;
 import dev.eriksonwilliam.fraudguard.application.Relogio;
 import dev.eriksonwilliam.fraudguard.application.RepositorioDeContencoes;
+import dev.eriksonwilliam.fraudguard.application.Telemetria;
 import dev.eriksonwilliam.fraudguard.infrastructure.memoria.RepositorioDeContencoesEmMemoria;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,8 +19,8 @@ public class ConfiguracaoDaContencao {
     }
 
     @Bean
-    ConterConta conterConta(RepositorioDeContencoes contencoes, Relogio relogio) {
-        return new ConterConta(contencoes, relogio);
+    ConterConta conterConta(RepositorioDeContencoes contencoes, Relogio relogio, Telemetria telemetria) {
+        return new ConterConta(contencoes, relogio, telemetria);
     }
 
     @Bean
