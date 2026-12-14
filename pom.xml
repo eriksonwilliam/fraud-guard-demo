@@ -13,7 +13,7 @@
 
     <groupId>dev.eriksonwilliam</groupId>
     <artifactId>fraud-guard-demo</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>fraud-guard-demo</name>
     <description>Antifraude demonstrativo: regras explicáveis, score com motivos, revisão humana e contenção, sem dado real.</description>
 
