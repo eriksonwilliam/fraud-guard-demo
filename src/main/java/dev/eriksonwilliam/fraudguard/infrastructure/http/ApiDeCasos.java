@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.security.core.Authentication;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -22,7 +23,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Casca HTTP da fila de revisão humana: consulta e as três ações do revisor. */
+/**
+ * Casca HTTP da fila de revisão humana: consulta e as três ações do revisor.
+ * Quem revisa vem da credencial autenticada.
+ */
 @RestController
 @RequestMapping("/casos")
 @Tag(name = "Revisão humana", description = "Fila de casos MÉDIO e ALTO e as ações do revisor")
@@ -32,7 +36,9 @@ class ApiDeCasos {
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
     @ApiResponse(responseCode = "200", description = "Ação registrada na trilha")
-    @ApiResponse(responseCode = "400", description = "Revisor ou justificativa vazios, ou corpo malformado",
+    @ApiResponse(responseCode = "400", description = "Justificativa vazia ou longa demais, ou corpo malformado",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = "Papel sem permissão: só REVISOR e ADMIN revisam, e só ADMIN conclui caso ESCALADO",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "Caso inexistente",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
@@ -61,27 +67,30 @@ class ApiDeCasos {
     @ApiResponse(responseCode = "404", description = "Caso inexistente",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     CasoDetalhe detalhe(@PathVariable String casoId) {
-        return CasoDetalhe.de(consulta.detalhe(casoId));
+        return CasoDetalhe.de(consulta.detalhe(EntradaLimitada.identificador(casoId, "caso")));
     }
 
     @PostMapping("/{casoId}/aprovacao")
-    @Operation(summary = "Aprova o caso", description = "PENDENTE ou ESCALADO para APROVADO.")
+    @Operation(summary = "Aprova o caso", description = "PENDENTE ou ESCALADO para APROVADO. ESCALADO só por ADMIN.")
     @RespostasDaRevisao
-    CasoDetalhe aprovar(@PathVariable String casoId, @RequestBody RevisaoRequisicao requisicao) {
-        return CasoDetalhe.de(revisar.aprovar(casoId, requisicao.revisor(), requisicao.justificativa()));
+    CasoDetalhe aprovar(@PathVariable String casoId, @RequestBody JustificativaRequisicao requisicao, Authentication quem) {
+        return CasoDetalhe.de(revisar.aprovar(
+                EntradaLimitada.identificador(casoId, "caso"), UsuarioAutenticado.de(quem), requisicao.validada()));
     }
 
     @PostMapping("/{casoId}/recusa")
-    @Operation(summary = "Recusa o caso", description = "PENDENTE ou ESCALADO para RECUSADO.")
+    @Operation(summary = "Recusa o caso", description = "PENDENTE ou ESCALADO para RECUSADO. ESCALADO só por ADMIN.")
     @RespostasDaRevisao
-    CasoDetalhe recusar(@PathVariable String casoId, @RequestBody RevisaoRequisicao requisicao) {
-        return CasoDetalhe.de(revisar.recusar(casoId, requisicao.revisor(), requisicao.justificativa()));
+    CasoDetalhe recusar(@PathVariable String casoId, @RequestBody JustificativaRequisicao requisicao, Authentication quem) {
+        return CasoDetalhe.de(revisar.recusar(
+                EntradaLimitada.identificador(casoId, "caso"), UsuarioAutenticado.de(quem), requisicao.validada()));
     }
 
     @PostMapping("/{casoId}/escalada")
     @Operation(summary = "Escala o caso", description = "PENDENTE para ESCALADO; o caso vai para o topo da fila.")
     @RespostasDaRevisao
-    CasoDetalhe escalar(@PathVariable String casoId, @RequestBody RevisaoRequisicao requisicao) {
-        return CasoDetalhe.de(revisar.escalar(casoId, requisicao.revisor(), requisicao.justificativa()));
+    CasoDetalhe escalar(@PathVariable String casoId, @RequestBody JustificativaRequisicao requisicao, Authentication quem) {
+        return CasoDetalhe.de(revisar.escalar(
+                EntradaLimitada.identificador(casoId, "caso"), UsuarioAutenticado.de(quem), requisicao.validada()));
     }
 }

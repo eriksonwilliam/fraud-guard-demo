@@ -1,5 +1,9 @@
 package dev.eriksonwilliam.fraudguard.infrastructure.http;
 
+import dev.eriksonwilliam.fraudguard.domain.Papel;
+import dev.eriksonwilliam.fraudguard.domain.contencao.AcaoDeContencao;
+import dev.eriksonwilliam.fraudguard.domain.contencao.Contencao;
+import dev.eriksonwilliam.fraudguard.domain.contencao.RegistroDeContencao;
 import dev.eriksonwilliam.fraudguard.domain.decisao.Decisao;
 import dev.eriksonwilliam.fraudguard.domain.regras.RegraAcionada;
 import dev.eriksonwilliam.fraudguard.domain.revisao.AcaoDeRevisao;
@@ -43,8 +47,12 @@ final class Respostas {
         }
     }
 
-    /** Resposta de {@code POST /avaliacoes}: a decisão e, se ela foi para revisão, o caso. */
-    record AvaliacaoResposta(DecisaoResposta decisao, String casoId) {}
+    /**
+     * Resposta de {@code POST /avaliacoes}: a decisão, o caso se ela foi para
+     * revisão, e se a conta está sob contenção. A contenção é simulada: não
+     * muda o score, só fica visível a quem avalia.
+     */
+    record AvaliacaoResposta(DecisaoResposta decisao, String casoId, boolean contaContida) {}
 
     record ContribuicaoResposta(String regraId, String motivo, int pontos) {
 
@@ -75,6 +83,23 @@ final class Respostas {
         static CasoDetalhe de(Caso caso) {
             return new CasoDetalhe(caso.id(), caso.estado(), DecisaoResposta.de(caso.decisao()),
                     caso.trilha().stream().map(RegistroResposta::de).toList());
+        }
+    }
+
+    /** Contenção de uma conta, com a auditoria completa. */
+    record ContencaoResposta(String contaId, boolean ativa, List<RegistroDeContencaoResposta> trilha) {
+
+        static ContencaoResposta de(Contencao contencao) {
+            return new ContencaoResposta(contencao.contaId(), contencao.ativa(),
+                    contencao.trilha().stream().map(RegistroDeContencaoResposta::de).toList());
+        }
+    }
+
+    record RegistroDeContencaoResposta(AcaoDeContencao acao, String autor, Papel papel, String justificativa, Instant em) {
+
+        static RegistroDeContencaoResposta de(RegistroDeContencao registro) {
+            return new RegistroDeContencaoResposta(
+                    registro.acao(), registro.autor(), registro.papel(), registro.justificativa(), registro.em());
         }
     }
 

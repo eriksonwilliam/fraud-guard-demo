@@ -1,7 +1,9 @@
 package dev.eriksonwilliam.fraudguard.application;
 
 import static dev.eriksonwilliam.fraudguard.Exemplos.T0;
+import static dev.eriksonwilliam.fraudguard.Exemplos.admin;
 import static dev.eriksonwilliam.fraudguard.Exemplos.decisaoComScore;
+import static dev.eriksonwilliam.fraudguard.Exemplos.revisor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -95,7 +97,7 @@ class RevisaoHumanaTest {
         decisoes.registrar(decisaoComScore("tx-1", 35));
         abrir.executar("tx-1");
 
-        Caso aprovado = revisar.aprovar("caso-tx-1", "revisor-demo-01", "titular fictício confirmou a compra");
+        Caso aprovado = revisar.aprovar("caso-tx-1", revisor("revisor-demo-01"), "titular fictício confirmou a compra");
 
         assertThat(consulta.fila()).isEmpty();
         assertThat(consulta.detalhe("caso-tx-1")).isEqualTo(aprovado);
@@ -111,10 +113,10 @@ class RevisaoHumanaTest {
         abrir.executar("tx-medio");
         abrir.executar("tx-alto");
 
-        revisar.escalar("caso-tx-medio", "revisor-demo-01", "padrão novo, quero segunda opinião");
+        revisar.escalar("caso-tx-medio", revisor("revisor-demo-01"), "padrão novo, quero segunda opinião");
 
         assertThat(consulta.fila()).extracting(Caso::id).containsExactly("caso-tx-medio", "caso-tx-alto");
-        Caso recusado = revisar.recusar("caso-tx-medio", "revisor-demo-02", "fraude confirmada na segunda análise");
+        Caso recusado = revisar.recusar("caso-tx-medio", admin("admin-demo-01"), "fraude confirmada na segunda análise");
         assertThat(recusado.estado()).isEqualTo(EstadoDoCaso.RECUSADO);
         assertThat(consulta.fila()).extracting(Caso::id).containsExactly("caso-tx-alto");
     }
@@ -123,13 +125,13 @@ class RevisaoHumanaTest {
     void casoConcluidoNaoAceitaNovaAcaoEAFalhaNaoAlteraOGuardado() {
         decisoes.registrar(decisaoComScore("tx-1", 35));
         abrir.executar("tx-1");
-        Caso recusado = revisar.recusar("caso-tx-1", "revisor-demo-01", "fraude");
+        Caso recusado = revisar.recusar("caso-tx-1", revisor("revisor-demo-01"), "fraude");
 
-        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", "revisor-demo-02", "mudei de ideia"))
+        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", revisor("revisor-demo-02"), "mudei de ideia"))
                 .isInstanceOf(ErroDeConflito.class);
-        assertThatThrownBy(() -> revisar.recusar("caso-tx-1", "revisor-demo-02", "de novo"))
+        assertThatThrownBy(() -> revisar.recusar("caso-tx-1", revisor("revisor-demo-02"), "de novo"))
                 .isInstanceOf(ErroDeConflito.class);
-        assertThatThrownBy(() -> revisar.escalar("caso-tx-1", "revisor-demo-02", "de novo"))
+        assertThatThrownBy(() -> revisar.escalar("caso-tx-1", revisor("revisor-demo-02"), "de novo"))
                 .isInstanceOf(ErroDeConflito.class);
         assertThat(consulta.detalhe("caso-tx-1")).isEqualTo(recusado);
     }
@@ -139,7 +141,7 @@ class RevisaoHumanaTest {
         decisoes.registrar(decisaoComScore("tx-1", 35));
         abrir.executar("tx-1");
 
-        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", "revisor-demo-01", ""))
+        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", revisor("revisor-demo-01"), ""))
                 .isInstanceOf(ErroDeValidacao.class);
 
         assertThat(consulta.fila()).extracting(Caso::id).containsExactly("caso-tx-1");
@@ -150,7 +152,7 @@ class RevisaoHumanaTest {
     void casoInexistenteOuSemId() {
         assertThatThrownBy(() -> consulta.detalhe("caso-nenhum"))
                 .isInstanceOf(NaoEncontrado.class).hasMessage("caso caso-nenhum não encontrado");
-        assertThatThrownBy(() -> revisar.aprovar("caso-nenhum", "r", "j")).isInstanceOf(NaoEncontrado.class);
+        assertThatThrownBy(() -> revisar.aprovar("caso-nenhum", revisor("r"), "j")).isInstanceOf(NaoEncontrado.class);
         assertThatThrownBy(() -> consulta.detalhe(null))
                 .isInstanceOf(ErroDeValidacao.class).hasMessage("caso é obrigatório");
     }

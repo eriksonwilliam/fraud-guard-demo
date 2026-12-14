@@ -65,5 +65,7 @@ scripts/verificar.sh   # build limpo, testes, gate de cobertura e fumaça HTTP
 
 Nenhum dado real, pessoal ou de empregador entra no repositório. Todo dado é
 fictício e gerado localmente; e-mail de exemplo só em domínio reservado
-(`example.com`, `.test`, `.invalid`). Segredos nunca são versionados. O
+(`example.com`, `.test`, `.invalid`). Segredos nunca são versionados: as
+senhas dos usuários da demonstração vêm de `FRAUDGUARD_SENHA_*`, e os testes e
+a fumaça geram as suas a cada execução. O
 `SemDadoRealTest` varre os arquivos versionáveis a cada build.

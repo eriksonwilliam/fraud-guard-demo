@@ -2,10 +2,12 @@ package dev.eriksonwilliam.fraudguard.application;
 
 import static dev.eriksonwilliam.fraudguard.Exemplos.T0;
 import static dev.eriksonwilliam.fraudguard.Exemplos.decisaoComScore;
+import static dev.eriksonwilliam.fraudguard.Exemplos.revisor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.eriksonwilliam.fraudguard.domain.ErroDeConflito;
+import dev.eriksonwilliam.fraudguard.domain.Usuario;
 import dev.eriksonwilliam.fraudguard.domain.revisao.AcaoDeRevisao;
 import dev.eriksonwilliam.fraudguard.domain.revisao.Caso;
 import dev.eriksonwilliam.fraudguard.domain.revisao.EstadoDoCaso;
@@ -103,9 +105,9 @@ class ConcorrenciaDaRevisaoTest {
     void revisaoQuePerdeACorridaEConflitoENaoGravaNada() {
         decisoes.registrar(decisaoComScore("tx-1", 35));
         abrir.executar("tx-1");
-        casos.intercalar(() -> revisar.recusar("caso-tx-1", "revisor-demo-02", "fraude confirmada"));
+        casos.intercalar(() -> revisar.recusar("caso-tx-1", revisor("revisor-demo-02"), "fraude confirmada"));
 
-        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", "revisor-demo-01", "titular confirmou"))
+        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", revisor("revisor-demo-01"), "titular confirmou"))
                 .isInstanceOf(ErroDeConflito.class)
                 .hasMessage("caso caso-tx-1 foi alterado por outra revisão enquanto esta era decidida");
 
@@ -119,9 +121,9 @@ class ConcorrenciaDaRevisaoTest {
     void escalarQuePerdeACorridaParaUmaAprovacaoTambemEConflito() {
         decisoes.registrar(decisaoComScore("tx-1", 35));
         abrir.executar("tx-1");
-        casos.intercalar(() -> revisar.aprovar("caso-tx-1", "revisor-demo-01", "titular confirmou"));
+        casos.intercalar(() -> revisar.aprovar("caso-tx-1", revisor("revisor-demo-01"), "titular confirmou"));
 
-        assertThatThrownBy(() -> revisar.escalar("caso-tx-1", "revisor-demo-02", "segunda opinião"))
+        assertThatThrownBy(() -> revisar.escalar("caso-tx-1", revisor("revisor-demo-02"), "segunda opinião"))
                 .isInstanceOf(ErroDeConflito.class);
 
         assertThat(consulta.detalhe("caso-tx-1").estado()).isEqualTo(EstadoDoCaso.APROVADO);
@@ -134,8 +136,8 @@ class ConcorrenciaDaRevisaoTest {
         decisoes.registrar(decisaoComScore("tx-recusada", 75));
         abrir.executar("tx-aprovada");
         abrir.executar("tx-recusada");
-        Caso aprovado = revisar.aprovar("caso-tx-aprovada", "revisor-demo-01", "titular confirmou");
-        Caso recusado = revisar.recusar("caso-tx-recusada", "revisor-demo-01", "fraude confirmada");
+        Caso aprovado = revisar.aprovar("caso-tx-aprovada", revisor("revisor-demo-01"), "titular confirmou");
+        Caso recusado = revisar.recusar("caso-tx-recusada", revisor("revisor-demo-01"), "fraude confirmada");
         decisoes.registrar(decisaoComScore("tx-aprovada", 90));
         decisoes.registrar(decisaoComScore("tx-recusada", 90));
 
@@ -151,9 +153,9 @@ class ConcorrenciaDaRevisaoTest {
     void repetirAAcaoQueConcluiuOCasoEConflitoENaoMexeNaTrilha() {
         decisoes.registrar(decisaoComScore("tx-1", 35));
         abrir.executar("tx-1");
-        Caso aprovado = revisar.aprovar("caso-tx-1", "revisor-demo-01", "titular confirmou");
+        Caso aprovado = revisar.aprovar("caso-tx-1", revisor("revisor-demo-01"), "titular confirmou");
 
-        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", "revisor-demo-01", "titular confirmou"))
+        assertThatThrownBy(() -> revisar.aprovar("caso-tx-1", revisor("revisor-demo-01"), "titular confirmou"))
                 .isInstanceOf(ErroDeConflito.class)
                 .hasMessage("caso caso-tx-1 está APROVADO e não aceita APROVAR");
 
@@ -187,7 +189,7 @@ class ConcorrenciaDaRevisaoTest {
 
             Disputa disputa = emDisputa(() -> {
                 int vez = proximo.getAndIncrement();
-                String revisor = "revisor-demo-" + vez;
+                Usuario revisor = revisor("revisor-demo-" + vez);
                 return vez % 2 == 0
                         ? revisarDaRodada.aprovar("caso-tx-1", revisor, "titular confirmou")
                         : revisarDaRodada.recusar("caso-tx-1", revisor, "fraude confirmada");

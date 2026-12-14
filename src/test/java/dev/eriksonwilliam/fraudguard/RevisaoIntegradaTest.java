@@ -1,5 +1,7 @@
 package dev.eriksonwilliam.fraudguard;
 
+import static dev.eriksonwilliam.fraudguard.Exemplos.admin;
+import static dev.eriksonwilliam.fraudguard.Exemplos.revisor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
@@ -60,13 +62,13 @@ class RevisaoIntegradaTest {
         assertThat(detalhe.decisao().avaliacao().acionadas()).hasSize(4);
         assertThat(detalhe.trilha().getFirst().justificativa()).contains(detalhe.decisao().score().explicacao());
 
-        revisar.escalar("caso-demo-09", "revisor-demo-01", "país novo de madrugada, quero segunda opinião");
+        revisar.escalar("caso-demo-09", revisor("revisor-demo-01"), "país novo de madrugada, quero segunda opinião");
         assertThat(consulta.fila()).extracting(Caso::id)
                 .containsExactly("caso-demo-09", "caso-demo-07", "caso-demo-02");
 
-        revisar.recusar("caso-demo-07", "revisor-demo-01", "quatro sinais combinados, fraude fictícia confirmada");
-        revisar.aprovar("caso-demo-02", "revisor-demo-01", "compra de eletrônico conferida com o titular fictício");
-        revisar.aprovar("caso-demo-09", "revisor-demo-02", "viagem do titular fictício confirmada");
+        revisar.recusar("caso-demo-07", revisor("revisor-demo-01"), "quatro sinais combinados, fraude fictícia confirmada");
+        revisar.aprovar("caso-demo-02", revisor("revisor-demo-01"), "compra de eletrônico conferida com o titular fictício");
+        revisar.aprovar("caso-demo-09", admin("admin-demo-01"), "viagem do titular fictício confirmada");
 
         assertThat(consulta.fila()).isEmpty();
         Caso concluido = consulta.detalhe("caso-demo-09");
@@ -74,7 +76,7 @@ class RevisaoIntegradaTest {
         assertThat(concluido.trilha()).extracting(RegistroDeRevisao::acao, RegistroDeRevisao::autor).containsExactly(
                 tuple(AcaoDeRevisao.ABRIR, Caso.SISTEMA),
                 tuple(AcaoDeRevisao.ESCALAR, "revisor-demo-01"),
-                tuple(AcaoDeRevisao.APROVAR, "revisor-demo-02"));
+                tuple(AcaoDeRevisao.APROVAR, "admin-demo-01"));
     }
 
     @Test
@@ -93,8 +95,8 @@ class RevisaoIntegradaTest {
     @Test
     void reavaliarDepoisDeAprovadoOuRecusadoNaoReabreOCaso() {
         avaliarTodosOsCasosDeDemonstracao();
-        Caso recusado = revisar.recusar("caso-demo-07", "revisor-demo-01", "fraude fictícia confirmada");
-        Caso aprovado = revisar.aprovar("caso-demo-02", "revisor-demo-01", "titular fictício confirmou");
+        Caso recusado = revisar.recusar("caso-demo-07", revisor("revisor-demo-01"), "fraude fictícia confirmada");
+        Caso aprovado = revisar.aprovar("caso-demo-02", revisor("revisor-demo-01"), "titular fictício confirmou");
 
         for (CasosDeDemonstracao.Caso caso : CasosDeDemonstracao.todos()) {
             avaliar.executar(caso.transacao());

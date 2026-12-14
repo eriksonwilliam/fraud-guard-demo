@@ -4,7 +4,10 @@ import static dev.eriksonwilliam.fraudguard.domain.Validacao.exigir;
 import static dev.eriksonwilliam.fraudguard.domain.Validacao.naoNulo;
 import static dev.eriksonwilliam.fraudguard.domain.Validacao.texto;
 
+import dev.eriksonwilliam.fraudguard.domain.ErroDeAutorizacao;
 import dev.eriksonwilliam.fraudguard.domain.ErroDeConflito;
+import dev.eriksonwilliam.fraudguard.domain.Papel;
+import dev.eriksonwilliam.fraudguard.domain.Usuario;
 import dev.eriksonwilliam.fraudguard.domain.decisao.Decisao;
 import dev.eriksonwilliam.fraudguard.domain.score.Faixa;
 import java.time.Instant;
@@ -19,6 +22,9 @@ import java.util.Set;
  *
  * <p>O caso guarda a decisão inteira (score, explicação, regras acionadas e
  * evidências), do jeito que ela era quando o caso foi aberto.
+ *
+ * <p>Só revisor e admin agem sobre um caso, e só admin conclui um caso
+ * ESCALADO: escalar é pedir uma segunda opinião acima do revisor (ADR-005).
  */
 public record Caso(String id, Decisao decisao, List<RegistroDeRevisao> trilha) {
 
@@ -71,29 +77,35 @@ public record Caso(String id, Decisao decisao, List<RegistroDeRevisao> trilha) {
         return trilha.getFirst().em();
     }
 
-    public Caso aprovar(String revisor, String justificativa, Instant em) {
+    public Caso aprovar(Usuario revisor, String justificativa, Instant em) {
         return agir(AcaoDeRevisao.APROVAR, EstadoDoCaso.APROVADO, revisor, justificativa, em);
     }
 
-    public Caso recusar(String revisor, String justificativa, Instant em) {
+    public Caso recusar(Usuario revisor, String justificativa, Instant em) {
         return agir(AcaoDeRevisao.RECUSAR, EstadoDoCaso.RECUSADO, revisor, justificativa, em);
     }
 
-    public Caso escalar(String revisor, String justificativa, Instant em) {
+    public Caso escalar(Usuario revisor, String justificativa, Instant em) {
         return agir(AcaoDeRevisao.ESCALAR, EstadoDoCaso.ESCALADO, revisor, justificativa, em);
     }
 
-    private Caso agir(AcaoDeRevisao acao, EstadoDoCaso destino, String revisor, String justificativa, Instant em) {
-        texto(revisor, "revisor");
+    private Caso agir(AcaoDeRevisao acao, EstadoDoCaso destino, Usuario revisor, String justificativa, Instant em) {
+        naoNulo(revisor, "revisor");
         texto(justificativa, "justificativa para " + acao.name().toLowerCase() + " o caso " + id);
         naoNulo(em, "instante da ação");
         if (!estado().aceita(acao)) {
             throw new ErroDeConflito("caso " + id + " está " + estado() + " e não aceita " + acao);
         }
+        if (!revisor.papel().podeRevisar()) {
+            throw new ErroDeAutorizacao("papel " + revisor.papel() + " não revisa casos");
+        }
+        if (estado() == EstadoDoCaso.ESCALADO && revisor.papel() != Papel.ADMIN) {
+            throw new ErroDeAutorizacao("caso " + id + " está ESCALADO e só ADMIN o conclui");
+        }
         exigir(!em.isBefore(trilha.getLast().em()),
                 "instante da ação no caso " + id + " é anterior ao último registro da trilha");
         List<RegistroDeRevisao> novaTrilha = new ArrayList<>(trilha);
-        novaTrilha.add(new RegistroDeRevisao(acao, revisor, justificativa, em, destino));
+        novaTrilha.add(new RegistroDeRevisao(acao, revisor.nome(), justificativa, em, destino));
         return new Caso(id, decisao, novaTrilha);
     }
 }

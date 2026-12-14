@@ -50,6 +50,15 @@
         </dependency>
 
         <!--
+            Autenticação HTTP Basic e autorização por papel. Escrever um filtro de
+            credenciais à mão evitaria a dependência, mas código de segurança caseiro
+            é o lugar errado para economizar (ver ADR-005).
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <!--
             Contrato OpenAPI gerado a partir dos controllers e Swagger UI em /docs.
             Escrever o openapi.json à mão evitaria a dependência, mas o documento
             poderia divergir do código sem ninguém notar (ver ADR-004).

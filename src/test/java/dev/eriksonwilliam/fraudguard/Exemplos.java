@@ -2,8 +2,10 @@ package dev.eriksonwilliam.fraudguard;
 
 import dev.eriksonwilliam.fraudguard.domain.Canal;
 import dev.eriksonwilliam.fraudguard.domain.HistoricoDaConta;
+import dev.eriksonwilliam.fraudguard.domain.Papel;
 import dev.eriksonwilliam.fraudguard.domain.TipoDeTransacao;
 import dev.eriksonwilliam.fraudguard.domain.Transacao;
+import dev.eriksonwilliam.fraudguard.domain.Usuario;
 import dev.eriksonwilliam.fraudguard.domain.decisao.Decisao;
 import dev.eriksonwilliam.fraudguard.domain.regras.Avaliacao;
 import dev.eriksonwilliam.fraudguard.domain.regras.RegraAcionada;
@@ -30,6 +32,18 @@ public final class Exemplos {
 
     public static final String CONTA = "conta-teste";
     public static final Instant T0 = Instant.parse("2026-12-01T15:00:00Z");
+
+    public static Usuario revisor(String nome) {
+        return new Usuario(nome, Papel.REVISOR);
+    }
+
+    public static Usuario admin(String nome) {
+        return new Usuario(nome, Papel.ADMIN);
+    }
+
+    public static Usuario analista(String nome) {
+        return new Usuario(nome, Papel.ANALISTA);
+    }
 
     private Exemplos() {
     }

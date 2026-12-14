@@ -1,10 +1,14 @@
 package dev.eriksonwilliam.fraudguard.domain.revisao;
 
 import static dev.eriksonwilliam.fraudguard.Exemplos.T0;
+import static dev.eriksonwilliam.fraudguard.Exemplos.admin;
+import static dev.eriksonwilliam.fraudguard.Exemplos.analista;
 import static dev.eriksonwilliam.fraudguard.Exemplos.decisaoComScore;
+import static dev.eriksonwilliam.fraudguard.Exemplos.revisor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.eriksonwilliam.fraudguard.domain.ErroDeAutorizacao;
 import dev.eriksonwilliam.fraudguard.domain.ErroDeConflito;
 import dev.eriksonwilliam.fraudguard.domain.ErroDeValidacao;
 import dev.eriksonwilliam.fraudguard.domain.decisao.Decisao;
@@ -44,8 +48,8 @@ class CasoTest {
 
     @Test
     void aprovarERecusarConcluemOCasoComTrilhaQueSoCresce() {
-        Caso aprovado = aberto.aprovar("revisor-demo-01", "compra conferida com o titular fictício", T1);
-        Caso recusado = aberto.recusar("revisor-demo-01", "padrão de fraude confirmado", T1);
+        Caso aprovado = aberto.aprovar(revisor("revisor-demo-01"), "compra conferida com o titular fictício", T1);
+        Caso recusado = aberto.recusar(revisor("revisor-demo-01"), "padrão de fraude confirmado", T1);
 
         assertThat(aprovado.estado()).isEqualTo(EstadoDoCaso.APROVADO);
         assertThat(recusado.estado()).isEqualTo(EstadoDoCaso.RECUSADO);
@@ -56,30 +60,59 @@ class CasoTest {
     }
 
     @Test
-    void casoEscaladoAindaPodeSerConcluido() {
-        Caso escalado = aberto.escalar("revisor-demo-01", "valor fora da minha alçada", T1);
+    void casoEscaladoSoAdminConclui() {
+        Caso escalado = aberto.escalar(revisor("revisor-demo-01"), "valor fora da minha alçada", T1);
 
         assertThat(escalado.estado()).isEqualTo(EstadoDoCaso.ESCALADO);
-        Caso concluido = escalado.recusar("revisor-demo-02", "recusado após análise", T2);
+        Caso concluido = escalado.recusar(admin("admin-demo-01"), "recusado após análise", T2);
         assertThat(concluido.trilha()).extracting(RegistroDeRevisao::acao)
                 .containsExactly(AcaoDeRevisao.ABRIR, AcaoDeRevisao.ESCALAR, AcaoDeRevisao.RECUSAR);
-        assertThat(escalado.aprovar("revisor-demo-02", "aprovado após análise", T2).estado())
+        assertThat(escalado.aprovar(admin("admin-demo-01"), "aprovado após análise", T2).estado())
                 .isEqualTo(EstadoDoCaso.APROVADO);
+        for (ThrowingCallable revisorConcluindo : List.<ThrowingCallable>of(
+                () -> escalado.aprovar(revisor("revisor-demo-02"), "aprovado", T2),
+                () -> escalado.recusar(revisor("revisor-demo-02"), "recusado", T2))) {
+            assertThatThrownBy(revisorConcluindo).isInstanceOf(ErroDeAutorizacao.class)
+                    .hasMessage("caso caso-tx-1 está ESCALADO e só ADMIN o conclui");
+        }
+    }
+
+    @Test
+    void analistaNaoRevisaEAdminRevisaTambemCasoPendente() {
+        for (ThrowingCallable analistaAgindo : List.<ThrowingCallable>of(
+                () -> aberto.aprovar(analista("analista-demo-01"), "j", T1),
+                () -> aberto.recusar(analista("analista-demo-01"), "j", T1),
+                () -> aberto.escalar(analista("analista-demo-01"), "j", T1))) {
+            assertThatThrownBy(analistaAgindo).isInstanceOf(ErroDeAutorizacao.class)
+                    .hasMessage("papel ANALISTA não revisa casos");
+        }
+
+        Caso aprovado = aberto.aprovar(admin("admin-demo-01"), "conferido", T1);
+        assertThat(aprovado.trilha().getLast().autor()).isEqualTo("admin-demo-01");
+        assertThat(aberto.escalar(admin("admin-demo-01"), "j", T1).estado()).isEqualTo(EstadoDoCaso.ESCALADO);
+    }
+
+    @Test
+    void conflitoDeEstadoVemAntesDaAutorizacao() {
+        Caso aprovado = aberto.aprovar(revisor("r"), "j", T1);
+
+        conflito(() -> aprovado.aprovar(analista("analista-demo-01"), "j", T2),
+                "caso caso-tx-1 está APROVADO e não aceita APROVAR");
     }
 
     @Test
     void acaoIncompativelComOEstadoEConflito() {
-        Caso escalado = aberto.escalar("r", "j", T1);
-        Caso aprovado = aberto.aprovar("r", "j", T1);
-        Caso recusado = aberto.recusar("r", "j", T1);
+        Caso escalado = aberto.escalar(revisor("r"), "j", T1);
+        Caso aprovado = aberto.aprovar(revisor("r"), "j", T1);
+        Caso recusado = aberto.recusar(revisor("r"), "j", T1);
 
-        conflito(() -> escalado.escalar("r", "j", T2), "caso caso-tx-1 está ESCALADO e não aceita ESCALAR");
+        conflito(() -> escalado.escalar(revisor("r"), "j", T2), "caso caso-tx-1 está ESCALADO e não aceita ESCALAR");
         for (Caso concluido : List.of(aprovado, recusado)) {
-            conflito(() -> concluido.aprovar("r", "j", T2),
+            conflito(() -> concluido.aprovar(revisor("r"), "j", T2),
                     "caso caso-tx-1 está " + concluido.estado() + " e não aceita APROVAR");
-            conflito(() -> concluido.recusar("r", "j", T2),
+            conflito(() -> concluido.recusar(revisor("r"), "j", T2),
                     "caso caso-tx-1 está " + concluido.estado() + " e não aceita RECUSAR");
-            conflito(() -> concluido.escalar("r", "j", T2),
+            conflito(() -> concluido.escalar(revisor("r"), "j", T2),
                     "caso caso-tx-1 está " + concluido.estado() + " e não aceita ESCALAR");
         }
     }
@@ -105,16 +138,16 @@ class CasoTest {
 
     @Test
     void justificativaERevisorSaoObrigatoriosEmTodaAcao() {
-        recusa(() -> aberto.aprovar("r", " ", T1), "justificativa para aprovar o caso caso-tx-1 é obrigatório");
-        recusa(() -> aberto.recusar("r", "", T1), "justificativa para recusar o caso caso-tx-1 é obrigatório");
-        recusa(() -> aberto.escalar("r", null, T1), "justificativa para escalar o caso caso-tx-1 é obrigatório");
-        recusa(() -> aberto.aprovar(" ", "j", T1), "revisor é obrigatório");
-        recusa(() -> aberto.aprovar("r", "j", null), "instante da ação é obrigatório");
+        recusa(() -> aberto.aprovar(revisor("r"), " ", T1), "justificativa para aprovar o caso caso-tx-1 é obrigatório");
+        recusa(() -> aberto.recusar(revisor("r"), "", T1), "justificativa para recusar o caso caso-tx-1 é obrigatório");
+        recusa(() -> aberto.escalar(revisor("r"), null, T1), "justificativa para escalar o caso caso-tx-1 é obrigatório");
+        recusa(() -> aberto.aprovar(null, "j", T1), "revisor é obrigatório");
+        recusa(() -> aberto.aprovar(revisor("r"), "j", null), "instante da ação é obrigatório");
     }
 
     @Test
     void justificativaEmBrancoNaoMudaOCaso() {
-        recusa(() -> aberto.aprovar("r", "   ", T1), "justificativa para aprovar o caso caso-tx-1 é obrigatório");
+        recusa(() -> aberto.aprovar(revisor("r"), "   ", T1), "justificativa para aprovar o caso caso-tx-1 é obrigatório");
 
         assertThat(aberto.estado()).isEqualTo(EstadoDoCaso.PENDENTE);
         assertThat(aberto.trilha()).hasSize(1);
@@ -122,9 +155,9 @@ class CasoTest {
 
     @Test
     void instanteNaoPodeVoltarNoTempo() {
-        recusa(() -> aberto.aprovar("r", "j", T0.minusSeconds(1)),
+        recusa(() -> aberto.aprovar(revisor("r"), "j", T0.minusSeconds(1)),
                 "instante da ação no caso caso-tx-1 é anterior ao último registro da trilha");
-        assertThat(aberto.aprovar("r", "j", T0).trilha().getLast().em()).isEqualTo(T0);
+        assertThat(aberto.aprovar(revisor("r"), "j", T0).trilha().getLast().em()).isEqualTo(T0);
     }
 
     @Test
