@@ -1,15 +1,47 @@
 #!/usr/bin/env bash
-# Fumaça do jar empacotado: sobe a aplicação de verdade, confere que liveness e
-# readiness respondem UP, que endpoints sensíveis do actuator não estão
-# expostos e exercita o caminho principal da API: avaliar uma transação
-# fictícia MÉDIO, achar o caso na fila, aprovar, receber 409 ao repetir, e o
-# contrato em /docs. Uso: scripts/smoke-http.sh [caminho-do-jar]
+# Fumaça do jar empacotado: sobe a aplicação de verdade e exercita o caminho
+# principal. A sequência é:
+#   - confere que o jar recusa subir sem senhas;
+#   - sobe com senhas aleatórias desta execução;
+#   - confere o health e o actuator fechado;
+#   - confere o 401 sem credencial e o 403 de papel insuficiente;
+#   - avalia uma transação fictícia MÉDIO, escala o caso e o conclui como admin;
+#   - aplica e reverte contenção na conta;
+#   - confere o contrato em /docs.
+# Uso: scripts/smoke-http.sh [caminho-do-jar]
 set -euo pipefail
 
 jar="${1:-$(ls target/fraud-guard-demo-*.jar | grep -v '\.original$' | head -n 1)}"
 porta="${SMOKE_HTTP_PORT:-18080}"
 base="http://127.0.0.1:$porta"
 log="$(mktemp)"
+
+expect() {
+    local descricao="$1" obtido="$2" esperado="$3"
+    if [[ "$obtido" == "$esperado" ]]; then
+        echo "ok   $descricao"
+    else
+        echo "FALHA $descricao: esperado $esperado, veio $obtido" >&2
+        exit 1
+    fi
+}
+
+# Sem senha, a aplicação não sobe (ADR-005): falha na largada, com a variável que falta.
+sem_senha="$(env -u FRAUDGUARD_SENHA_ANALISTA -u FRAUDGUARD_SENHA_REVISOR -u FRAUDGUARD_SENHA_ADMIN \
+    timeout 120 java -jar "$jar" --server.port="$((porta + 1))" 2>&1 || true)"
+expect "sem senha a aplicação não sobe" \
+    "$(grep -o 'defina a variável FRAUDGUARD_SENHA_ANALISTA' <<<"$sem_senha" | head -n 1 || true)" \
+    'defina a variável FRAUDGUARD_SENHA_ANALISTA'
+
+# Senhas desta execução, nunca escritas em arquivo.
+senha() { head -c 24 /dev/urandom | base64 | tr -d '/+=\n'; }
+export FRAUDGUARD_SENHA_ANALISTA FRAUDGUARD_SENHA_REVISOR FRAUDGUARD_SENHA_ADMIN
+FRAUDGUARD_SENHA_ANALISTA="$(senha)"
+FRAUDGUARD_SENHA_REVISOR="$(senha)"
+FRAUDGUARD_SENHA_ADMIN="$(senha)"
+analista="analista-demo-01:$FRAUDGUARD_SENHA_ANALISTA"
+revisor="revisor-demo-01:$FRAUDGUARD_SENHA_REVISOR"
+admin="admin-demo-01:$FRAUDGUARD_SENHA_ADMIN"
 
 java -jar "$jar" --server.port="$porta" >"$log" 2>&1 &
 servidor=$!
@@ -22,33 +54,37 @@ for _ in $(seq 1 90); do
 done
 grep -q "Started FraudGuardApplication" "$log" || { cat "$log" >&2; echo "FALHA: a aplicação não subiu em 90s" >&2; exit 1; }
 
-expect() {
-    local descricao="$1" obtido="$2" esperado="$3"
-    if [[ "$obtido" == "$esperado" ]]; then
-        echo "ok   $descricao"
-    else
-        echo "FALHA $descricao: esperado $esperado, veio $obtido" >&2
-        exit 1
-    fi
-}
-
 expect "liveness: UP" "$(curl -s -w ' %{http_code}' "$base/actuator/health/liveness")" '{"status":"UP"} 200'
 expect "readiness: UP" "$(curl -s -w ' %{http_code}' "$base/actuator/health/readiness")" '{"status":"UP"} 200'
 expect "env do actuator não exposto: 404" "$(curl -s -o /dev/null -w '%{http_code}' "$base/actuator/env")" 404
 
+# Corpos só em ASCII: no Git Bash do Windows, argumento acentuado chega ao curl em outra codificação.
 json='Content-Type: application/json'
 transacao='{"id":"tx-fumaca-01","contaId":"conta-fumaca-01","valorEmCentavos":650000,"tipo":"PAGAMENTO","canal":"APLICATIVO","categoriaDoComerciante":"eletronicos","pais":"BR","ocorridaEm":"2026-03-10T14:30:00Z"}'
-# Corpos só em ASCII: no Git Bash do Windows, argumento acentuado chega ao curl em outra codificação.
-revisao='{"revisor":"revisor-demo-01","justificativa":"titular confirmou a compra"}'
+justificativa='{"justificativa":"conferido com o titular"}'
+status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-avaliacao="$(curl -s -w ' %{http_code}' -X POST -H "$json" -d "$transacao" "$base/avaliacoes")"
-expect "avaliação MÉDIO abre caso: 201" "$(grep -o '"faixa":"MEDIO".*"casoId":"caso-tx-fumaca-01"} 201' <<<"$avaliacao" | grep -o ' 201$' || true)" ' 201'
-expect "caso na fila" "$(curl -s "$base/casos" | grep -o '"id":"caso-tx-fumaca-01"' || true)" '"id":"caso-tx-fumaca-01"'
-expect "aprovação: 200" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$json" -d "$revisao" "$base/casos/caso-tx-fumaca-01/aprovacao")" 200
-expect "fila vazia depois de aprovar" "$(curl -s "$base/casos")" '[]'
-expect "aprovar de novo: 409" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$json" -d "$revisao" "$base/casos/caso-tx-fumaca-01/aprovacao")" 409
-expect "caso inexistente: 404" "$(curl -s -o /dev/null -w '%{http_code}' "$base/casos/caso-nenhum")" 404
-expect "Swagger UI em /docs: 200" "$(curl -s -L -o /dev/null -w '%{http_code}' "$base/docs")" 200
-expect "contrato em /docs/openapi.json" "$(curl -s "$base/docs/openapi.json" | grep -o '"/casos/{casoId}/aprovacao"' || true)" '"/casos/{casoId}/aprovacao"'
+expect "sem credencial: 401" "$(status "$base/casos")" 401
+expect "senha errada: 401" "$(status -u "admin-demo-01:errada" "$base/casos")" 401
+
+avaliacao="$(curl -s -w ' %{http_code}' -u "$analista" -X POST -H "$json" -d "$transacao" "$base/avaliacoes")"
+expect "avaliação MÉDIO abre caso: 201" "$(grep -o '"faixa":"MEDIO".*"casoId":"caso-tx-fumaca-01","contaContida":false} 201' <<<"$avaliacao" | grep -o ' 201$' || true)" ' 201'
+expect "caso na fila" "$(curl -s -u "$analista" "$base/casos" | grep -o '"id":"caso-tx-fumaca-01"' || true)" '"id":"caso-tx-fumaca-01"'
+expect "analista não aprova: 403" "$(status -u "$analista" -X POST -H "$json" -d "$justificativa" "$base/casos/caso-tx-fumaca-01/aprovacao")" 403
+expect "revisor escala: 200" "$(status -u "$revisor" -X POST -H "$json" -d "$justificativa" "$base/casos/caso-tx-fumaca-01/escalada")" 200
+expect "revisor não conclui escalado: 403" "$(status -u "$revisor" -X POST -H "$json" -d "$justificativa" "$base/casos/caso-tx-fumaca-01/aprovacao")" 403
+expect "admin conclui escalado: 200" "$(status -u "$admin" -X POST -H "$json" -d "$justificativa" "$base/casos/caso-tx-fumaca-01/aprovacao")" 200
+expect "fila vazia depois de concluir" "$(curl -s -u "$analista" "$base/casos")" '[]'
+expect "aprovar de novo: 409" "$(status -u "$admin" -X POST -H "$json" -d "$justificativa" "$base/casos/caso-tx-fumaca-01/aprovacao")" 409
+expect "caso inexistente: 404" "$(status -u "$analista" "$base/casos/caso-nenhum")" 404
+
+expect "revisor não contém conta: 403" "$(status -u "$revisor" -X POST -H "$json" -d "$justificativa" "$base/contas/conta-fumaca-01/contencao")" 403
+expect "admin contém conta: 201" "$(status -u "$admin" -X POST -H "$json" -d "$justificativa" "$base/contas/conta-fumaca-01/contencao")" 201
+expect "avaliação de conta contida" "$(curl -s -u "$analista" -X POST -H "$json" -d "${transacao/tx-fumaca-01/tx-fumaca-02}" "$base/avaliacoes" | grep -o '"contaContida":true' || true)" '"contaContida":true'
+expect "admin reverte contenção: 200" "$(status -u "$admin" -X POST -H "$json" -d "$justificativa" "$base/contas/conta-fumaca-01/contencao/reversao")" 200
+expect "auditoria da contenção" "$(curl -s -u "$admin" "$base/contencoes" | grep -o '"acao":"[A-Z]*"' | tr '\n' ' ')" '"acao":"APLICAR" "acao":"REVERTER" '
+
+expect "Swagger UI em /docs sem credencial: 200" "$(status -L "$base/docs")" 200
+expect "contrato em /docs/openapi.json" "$(curl -s "$base/docs/openapi.json" | grep -o '"/contas/{contaId}/contencao"' || true)" '"/contas/{contaId}/contencao"'
 
 echo "fumaça HTTP: ok"
