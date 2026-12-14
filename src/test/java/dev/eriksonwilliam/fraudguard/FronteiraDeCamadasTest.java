@@ -27,7 +27,12 @@ class FronteiraDeCamadasTest {
 
     static final List<String> PROIBIDOS_NO_DOMINIO = List.of(
             "org.springframework.", "jakarta.", BASE + ".application.", BASE + ".infrastructure.");
-    static final List<String> PROIBIDOS_NA_APLICACAO = List.of(BASE + ".infrastructure.");
+    /**
+     * A aplicação também não conhece framework, log nem métrica: avisa a porta
+     * {@code Telemetria}, e o adapter decide o que vira log e métrica (ADR-006).
+     */
+    static final List<String> PROIBIDOS_NA_APLICACAO = List.of(
+            BASE + ".infrastructure.", "org.springframework.", "jakarta.", "org.slf4j.", "io.micrometer.");
 
     /**
      * Fronteira entre os contextos (ADR-003): a revisão humana depende da
@@ -51,7 +56,7 @@ class FronteiraDeCamadasTest {
     }
 
     @Test
-    void aplicacaoNaoDependeDaInfraestrutura() {
+    void aplicacaoNaoDependeDaInfraestruturaNemDeFrameworkLogOuMetrica() {
         assertThat(violacoes(RAIZ.resolve("application"), PROIBIDOS_NA_APLICACAO)).isEmpty();
     }
 
