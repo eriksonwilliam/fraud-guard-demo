@@ -7,14 +7,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Casos em memória, para a demonstração. Perde tudo ao reiniciar. */
+/**
+ * Casos em memória, para a demonstração. Perde tudo ao reiniciar. Cada método
+ * é sincronizado no repositório inteiro, o que torna atômicos o "abrir se
+ * ausente" e a troca condicionada à versão.
+ */
 public final class RepositorioDeCasosEmMemoria implements RepositorioDeCasos {
 
     private final Map<String, Caso> porId = new LinkedHashMap<>();
 
     @Override
-    public synchronized void salvar(Caso caso) {
-        porId.put(caso.id(), caso);
+    public synchronized Caso abrirSeAusente(Caso novo) {
+        return porId.computeIfAbsent(novo.id(), id -> novo);
+    }
+
+    @Override
+    public synchronized boolean substituir(Caso lido, Caso revisado) {
+        Caso guardado = porId.get(lido.id());
+        if (guardado == null || guardado.versao() != lido.versao()) {
+            return false;
+        }
+        porId.put(lido.id(), revisado);
+        return true;
     }
 
     @Override

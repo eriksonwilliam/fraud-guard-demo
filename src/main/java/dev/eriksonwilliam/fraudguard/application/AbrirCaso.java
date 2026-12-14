@@ -12,8 +12,10 @@ import java.util.Optional;
  * transação, se ela for de risco MÉDIO ou ALTO.
  *
  * <p>Idempotente: se a transação já tem caso, devolve o existente sem mudar
- * nada, mesmo que uma reavaliação tenha produzido outra decisão. O caso
- * revisa a decisão que o abriu.
+ * nada, mesmo que uma reavaliação tenha produzido outra decisão e mesmo que o
+ * caso já esteja APROVADO ou RECUSADO. O caso revisa a decisão que o abriu e
+ * nunca é reaberto. A abertura é atômica no repositório: duas aberturas
+ * simultâneas da mesma transação guardam um caso só e devolvem esse mesmo caso.
  */
 public final class AbrirCaso {
 
@@ -38,12 +40,6 @@ public final class AbrirCaso {
         if (!Caso.exigeRevisao(decisao)) {
             return Optional.empty();
         }
-        Optional<Caso> existente = casos.porId(Caso.idPara(decisao));
-        if (existente.isPresent()) {
-            return existente;
-        }
-        Caso caso = Caso.abrir(decisao, relogio.agora());
-        casos.salvar(caso);
-        return Optional.of(caso);
+        return Optional.of(casos.abrirSeAusente(Caso.abrir(decisao, relogio.agora())));
     }
 }

@@ -90,6 +90,22 @@ class RevisaoIntegradaTest {
         assertThat(casos.todos()).hasSize(3);
     }
 
+    @Test
+    void reavaliarDepoisDeAprovadoOuRecusadoNaoReabreOCaso() {
+        avaliarTodosOsCasosDeDemonstracao();
+        Caso recusado = revisar.recusar("caso-demo-07", "revisor-demo-01", "fraude fictícia confirmada");
+        Caso aprovado = revisar.aprovar("caso-demo-02", "revisor-demo-01", "titular fictício confirmou");
+
+        for (CasosDeDemonstracao.Caso caso : CasosDeDemonstracao.todos()) {
+            avaliar.executar(caso.transacao());
+        }
+
+        assertThat(consulta.detalhe("caso-demo-07")).isEqualTo(recusado);
+        assertThat(consulta.detalhe("caso-demo-02")).isEqualTo(aprovado);
+        assertThat(consulta.fila()).extracting(Caso::id).containsExactly("caso-demo-09");
+        assertThat(casos.todos()).hasSize(3);
+    }
+
     private void avaliarTodosOsCasosDeDemonstracao() {
         for (CasosDeDemonstracao.Caso caso : CasosDeDemonstracao.todos()) {
             for (Transacao anterior : caso.historico().transacoes()) {

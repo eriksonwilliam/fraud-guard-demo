@@ -59,6 +59,14 @@ public record Caso(String id, Decisao decisao, List<RegistroDeRevisao> trilha) {
         return trilha.getLast().estadoResultante();
     }
 
+    /**
+     * Versão do caso: o tamanho da trilha. Como a trilha só cresce, duas
+     * versões guardadas do mesmo caso nunca têm o mesmo número.
+     */
+    public int versao() {
+        return trilha.size();
+    }
+
     public Instant abertoEm() {
         return trilha.getFirst().em();
     }
