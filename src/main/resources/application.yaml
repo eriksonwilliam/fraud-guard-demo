@@ -6,6 +6,11 @@ spring:
       # Erros do próprio Spring (JSON malformado, rota inexistente, método errado)
       # também saem como ProblemDetail (RFC 9457), no mesmo formato dos de domínio.
       enabled: true
+  jackson:
+    deserialization:
+      # Campo desconhecido no corpo é 400, não silêncio: um "revisor" enviado no
+      # corpo não pode parecer aceito quando quem revisa vem da credencial.
+      fail-on-unknown-properties: true
 
 springdoc:
   # Contrato em /docs/openapi.json e Swagger UI em /docs. Só a API de negócio, sem o actuator.
@@ -13,7 +18,7 @@ springdoc:
     path: /docs/openapi.json
   swagger-ui:
     path: /docs
-  paths-to-match: /avaliacoes/**, /casos/**
+  paths-to-match: /avaliacoes/**, /casos/**, /contas/**, /contencoes
 
 fraudguard:
   regras:
@@ -22,9 +27,27 @@ fraudguard:
   score:
     # Versão publicada em src/main/resources/score/modelo-v<N>.json (ADR-002).
     versao-ativa: 1
+  seguranca:
+    # Um usuário fictício por papel (ADR-005). A senha vem só de variável de
+    # ambiente, nunca do repositório; sem ela, ou com menos de 12 caracteres,
+    # a aplicação não sobe.
+    usuarios:
+      - nome: analista-demo-01
+        papel: ANALISTA
+        senha: ${FRAUDGUARD_SENHA_ANALISTA:}
+      - nome: revisor-demo-01
+        papel: REVISOR
+        senha: ${FRAUDGUARD_SENHA_REVISOR:}
+      - nome: admin-demo-01
+        papel: ADMIN
+        senha: ${FRAUDGUARD_SENHA_ADMIN:}
+    # Por IP do cliente: rajada de até 120 requisições, repostas a 120 por minuto.
+    limite-de-taxa:
+      capacidade: 120
+      reposicao-por-minuto: 120
 
 server:
-  # Só loopback: não há autenticação até a fase 4.
+  # Só loopback: HTTP Basic sem TLS só é aceitável sem sair da máquina.
   address: 127.0.0.1
   port: 8080
 

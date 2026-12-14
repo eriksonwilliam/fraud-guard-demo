@@ -1,6 +1,7 @@
 package dev.eriksonwilliam.fraudguard.application;
 
 import dev.eriksonwilliam.fraudguard.domain.ErroDeConflito;
+import dev.eriksonwilliam.fraudguard.domain.Usuario;
 import dev.eriksonwilliam.fraudguard.domain.revisao.Caso;
 import java.util.function.UnaryOperator;
 
@@ -27,15 +28,15 @@ public final class RevisarCaso {
         this.relogio = relogio;
     }
 
-    public Caso aprovar(String casoId, String revisor, String justificativa) {
+    public Caso aprovar(String casoId, Usuario revisor, String justificativa) {
         return revisar(casoId, caso -> caso.aprovar(revisor, justificativa, relogio.agora()));
     }
 
-    public Caso recusar(String casoId, String revisor, String justificativa) {
+    public Caso recusar(String casoId, Usuario revisor, String justificativa) {
         return revisar(casoId, caso -> caso.recusar(revisor, justificativa, relogio.agora()));
     }
 
-    public Caso escalar(String casoId, String revisor, String justificativa) {
+    public Caso escalar(String casoId, Usuario revisor, String justificativa) {
         return revisar(casoId, caso -> caso.escalar(revisor, justificativa, relogio.agora()));
     }
 

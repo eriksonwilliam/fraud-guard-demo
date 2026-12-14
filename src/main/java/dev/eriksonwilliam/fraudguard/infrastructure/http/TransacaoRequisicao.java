@@ -25,6 +25,9 @@ record TransacaoRequisicao(
         @Schema(description = "Instante em UTC, ISO-8601", example = "2026-03-10T14:30:00Z") Instant ocorridaEm) {
 
     Transacao paraDominio() {
+        EntradaLimitada.identificador(id, "id da transação");
+        EntradaLimitada.identificador(contaId, "conta da transação");
+        EntradaLimitada.identificador(categoriaDoComerciante, "categoria do comerciante");
         Validacao.naoNulo(valorEmCentavos, "valor da transação " + id);
         return new Transacao(id, contaId, valorEmCentavos, tipo, canal, categoriaDoComerciante, pais, ocorridaEm);
     }

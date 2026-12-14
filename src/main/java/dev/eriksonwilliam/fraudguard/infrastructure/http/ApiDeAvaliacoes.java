@@ -1,6 +1,7 @@
 package dev.eriksonwilliam.fraudguard.infrastructure.http;
 
 import dev.eriksonwilliam.fraudguard.application.AvaliarTransacao;
+import dev.eriksonwilliam.fraudguard.application.ConsultarContencoes;
 import dev.eriksonwilliam.fraudguard.domain.decisao.Decisao;
 import dev.eriksonwilliam.fraudguard.domain.revisao.Caso;
 import dev.eriksonwilliam.fraudguard.infrastructure.http.Respostas.AvaliacaoResposta;
@@ -23,16 +24,19 @@ import org.springframework.web.bind.annotation.RestController;
 class ApiDeAvaliacoes {
 
     private final AvaliarTransacao avaliar;
+    private final ConsultarContencoes contencoes;
 
-    ApiDeAvaliacoes(AvaliarTransacao avaliar) {
+    ApiDeAvaliacoes(AvaliarTransacao avaliar, ConsultarContencoes contencoes) {
         this.avaliar = avaliar;
+        this.contencoes = contencoes;
     }
 
     @PostMapping("/avaliacoes")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Avalia uma transação fictícia",
             description = "Devolve score, faixa, explicação e regras acionadas. Decisões MÉDIO e ALTO abrem caso "
-                    + "na fila de revisão, e o id dele vem em casoId; BAIXO devolve casoId nulo.")
+                    + "na fila de revisão, e o id dele vem em casoId; BAIXO devolve casoId nulo. contaContida indica "
+                    + "contenção ativa na conta, sem mudar o score.")
     @ApiResponse(responseCode = "201", description = "Transação avaliada")
     @ApiResponse(responseCode = "400", description = "Transação inválida ou corpo malformado",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
@@ -40,6 +44,7 @@ class ApiDeAvaliacoes {
         Decisao decisao = avaliar.executar(requisicao.paraDominio());
         // O caso já existe aqui: o encaminhamento à revisão escuta o evento de forma síncrona.
         String casoId = Caso.exigeRevisao(decisao) ? Caso.idPara(decisao) : null;
-        return new AvaliacaoResposta(DecisaoResposta.de(decisao), casoId);
+        return new AvaliacaoResposta(DecisaoResposta.de(decisao), casoId,
+                contencoes.contida(decisao.avaliacao().transacao().contaId()));
     }
 }
