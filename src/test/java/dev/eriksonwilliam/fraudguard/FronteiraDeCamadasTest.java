@@ -36,6 +36,13 @@ class FronteiraDeCamadasTest {
     static final List<String> CONTEXTO_DA_AVALIACAO = List.of("regras", "score", "decisao");
     static final List<String> PROIBIDOS_NA_AVALIACAO = List.of(BASE + ".domain.revisao.");
 
+    /**
+     * Fronteira da contenção (ADR-005): ela é um contexto à parte. Avaliação,
+     * score e revisão não sabem que ela existe; só a borda HTTP junta os dois.
+     */
+    static final List<String> CONTEXTOS_SEM_CONTENCAO = List.of("regras", "score", "decisao", "revisao");
+    static final List<String> PROIBIDOS_SEM_CONTENCAO = List.of(BASE + ".domain.contencao.");
+
     private static final Pattern IMPORT = Pattern.compile("^\\s*import\\s+(?:static\\s+)?([\\w.]+(?:\\.\\*)?)\\s*;", Pattern.MULTILINE);
 
     @Test
@@ -55,6 +62,13 @@ class FronteiraDeCamadasTest {
         }
     }
 
+    @Test
+    void avaliacaoScoreERevisaoNaoDependemDaContencao() {
+        for (String pacote : CONTEXTOS_SEM_CONTENCAO) {
+            assertThat(violacoes(RAIZ.resolve("domain").resolve(pacote), PROIBIDOS_SEM_CONTENCAO)).as(pacote).isEmpty();
+        }
+    }
+
     /**
      * A borda HTTP é casca fina (ADR-004): fala com os casos de uso e com o
      * domínio, nunca direto com outro adapter (memória, eventos, leitores).
@@ -70,7 +84,7 @@ class FronteiraDeCamadasTest {
                     .toList();
         }
 
-        assertThat(outrosAdapters).contains(BASE + ".infrastructure.memoria.");
+        assertThat(outrosAdapters).contains(BASE + ".infrastructure.memoria.", BASE + ".infrastructure.seguranca.");
         assertThat(violacoes(RAIZ.resolve("infrastructure").resolve("http"), outrosAdapters)).isEmpty();
     }
 
