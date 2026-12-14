@@ -6,18 +6,20 @@ motivos, revisão humana e contenção, sem dado real.
 A tese, a stack e as alternativas descartadas estão no
 [ADR-000](docs/adr/000-tese-e-stack.md). O motor de regras está no
 [ADR-001](docs/adr/001-motor-de-regras.md), o score no
-[ADR-002](docs/adr/002-score-explicavel.md) e a revisão humana no
-[ADR-003](docs/adr/003-fila-de-revisao-humana.md).
+[ADR-002](docs/adr/002-score-explicavel.md), a revisão humana no
+[ADR-003](docs/adr/003-fila-de-revisao-humana.md) e a API HTTP no
+[ADR-004](docs/adr/004-api-http.md).
 
 ## Estado
 
-**Fase 3 — fila de revisão humana.** Uma transação fictícia é avaliada
+**Fase 3b — API HTTP com OpenAPI.** Uma transação fictícia é avaliada
 contra as regras em vigor e o histórico da conta. Cada regra acionada soma o
 seu peso a um score de 0 a 100, classificado em faixa de risco e acompanhado
 de uma explicação legível. Decisões de risco MÉDIO ou ALTO abrem um caso numa
 fila de revisão, onde uma pessoa aprova, recusa ou escala, sempre com
-justificativa. Cada ação fica numa trilha de auditoria que só cresce. Ainda
-não há papéis nem contenção (fase 4) nem endpoint HTTP de negócio.
+justificativa. Cada ação fica numa trilha de auditoria que só cresce. Tudo isso
+está exposto por HTTP, com o contrato OpenAPI em `/docs`. Ainda não há
+autenticação, papéis nem contenção (fase 4).
 
 | Fase | Issue | Conteúdo |
 | --- | --- | --- |
@@ -25,6 +27,7 @@ não há papéis nem contenção (fase 4) nem endpoint HTTP de negócio.
 | 1 | #2 | Domínio fictício e motor de regras |
 | 2 | #3 | Score de risco explicável |
 | 3 | #4 | Fila de revisão humana |
+| 3b | #12 | API HTTP com OpenAPI |
 | 4 | #5 | Segurança e contenção |
 | 5 | #6 | Observabilidade e testes |
 | 6 | #7 | README final e release |
@@ -100,6 +103,43 @@ o abriu.
 - Cada registro da trilha guarda a ação, o autor, a justificativa, o instante
   (lido de um relógio injetado) e o estado resultante.
 
+## API HTTP
+
+O contrato completo está em `/docs` (Swagger UI) e em `/docs/openapi.json`.
+
+| Método e rota | O que faz | Status |
+| --- | --- | --- |
+| `POST /avaliacoes` | avalia uma transação fictícia; MÉDIO e ALTO devolvem o `casoId` aberto | 201, 400 |
+| `GET /casos` | fila de revisão, em ordem de prioridade | 200 |
+| `GET /casos/{casoId}` | decisão e trilha completa do caso | 200, 404 |
+| `POST /casos/{casoId}/aprovacao` | aprova | 200, 400, 404, 409 |
+| `POST /casos/{casoId}/recusa` | recusa | 200, 400, 404, 409 |
+| `POST /casos/{casoId}/escalada` | escala para o topo da fila | 200, 400, 404, 409 |
+
+Todo erro sai em `application/problem+json` (RFC 9457):
+
+- **400:** entrada inválida;
+- **404:** caso inexistente;
+- **409:** a ação não cabe no estado do caso, ou outra revisão gravou antes;
+- **500:** erro inesperado, com corpo genérico e o detalhe só no log.
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/avaliacoes -H 'Content-Type: application/json' -d '{
+  "id": "tx-exemplo-01", "contaId": "conta-exemplo-01", "valorEmCentavos": 650000,
+  "tipo": "PAGAMENTO", "canal": "APLICATIVO", "categoriaDoComerciante": "eletronicos",
+  "pais": "BR", "ocorridaEm": "2026-03-10T14:30:00Z"}'
+# 201: score 35, faixa MEDIO, "casoId": "caso-tx-exemplo-01"
+
+curl -s http://127.0.0.1:8080/casos
+curl -s -X POST http://127.0.0.1:8080/casos/caso-tx-exemplo-01/aprovacao \
+  -H 'Content-Type: application/json' \
+  -d '{"revisor": "revisor-demo-01", "justificativa": "titular confirmou a compra"}'
+# 200 na primeira vez; 409 se repetir
+```
+
+Dinheiro vai em centavos e instantes em ISO-8601 UTC. Até a fase 4, o revisor
+vem no corpo da requisição.
+
 ## Demonstração
 
 Os casos fictícios de
@@ -133,6 +173,7 @@ mesma semente produz a mesma massa em qualquer JVM.
 
 - Java 25 (Temurin)
 - Spring Boot 4.2.0 (WebMVC e Actuator)
+- springdoc-openapi 3.3.0 (contrato e Swagger UI em `/docs`)
 - Maven 3.9.16 via wrapper
 - JaCoCo 0.8.16, com gate de 100% de linha e branch
 
@@ -143,6 +184,7 @@ Requisitos: JDK 25 em `JAVA_HOME`.
 ```bash
 ./mvnw spring-boot:run
 curl http://127.0.0.1:8080/actuator/health/readiness   # {"status":"UP"}
+# Swagger UI: http://127.0.0.1:8080/docs
 ```
 
 A aplicação escuta só em `127.0.0.1`: não há autenticação até a fase 4.
@@ -154,7 +196,8 @@ scripts/verificar.sh
 ```
 
 O script roda o mesmo que a CI: build limpo, testes, gate de cobertura e uma
-fumaça HTTP sobre o jar empacotado. Os testes incluem:
+fumaça HTTP sobre o jar empacotado. A fumaça avalia uma transação MÉDIO,
+aprova o caso, confere o 409 ao repetir e abre o `/docs`. Os testes incluem:
 
 - health por HTTP real numa porta aleatória, com o actuator fechado;
 - direção das dependências entre `domain`, `application` e `infrastructure`;
@@ -172,7 +215,11 @@ fumaça HTTP sobre o jar empacotado. Os testes incluem:
 - abertura duplicada e revisões simultâneas, com intercalação determinística e
   com threads reais: um caso, uma transição, o resto em conflito;
 - avaliação e score sem dependência da revisão;
-- fluxo integrado: avaliar, encaminhar, revisar e sair da fila.
+- fluxo integrado: avaliar, encaminhar, revisar e sair da fila;
+- a API por HTTP real: o fluxo dos casos de demonstração, cada 400, 404 e 409
+  em ProblemDetail, revisões simultâneas (um 200 e o resto 409) e o contrato
+  em `/docs` com todas as rotas;
+- a borda HTTP sem acesso direto a outros adapters.
 
 ## Estrutura
 
@@ -185,6 +232,7 @@ src/main/java/dev/eriksonwilliam/fraudguard
 │   └── revisao/         caso, estados, trilha de revisão e ordem da fila
 ├── application/         casos de uso (avaliar, abrir, consultar, revisar) e portas
 └── infrastructure/
+    ├── http/            API HTTP, erros em ProblemDetail e cabeçalho do OpenAPI
     ├── json/            leitura dos arquivos versionados
     ├── regras/          leitor do conjunto de regras
     ├── score/           leitor do modelo de score

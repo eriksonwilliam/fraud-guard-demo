@@ -55,6 +55,25 @@ class FronteiraDeCamadasTest {
         }
     }
 
+    /**
+     * A borda HTTP é casca fina (ADR-004): fala com os casos de uso e com o
+     * domínio, nunca direto com outro adapter (memória, eventos, leitores).
+     */
+    @Test
+    void bordaHttpNaoUsaOutrosAdapters() throws IOException {
+        List<String> outrosAdapters;
+        try (Stream<Path> pastas = Files.list(RAIZ.resolve("infrastructure"))) {
+            outrosAdapters = pastas.filter(Files::isDirectory)
+                    .map(pasta -> pasta.getFileName().toString())
+                    .filter(nome -> !nome.equals("http"))
+                    .map(nome -> BASE + ".infrastructure." + nome + ".")
+                    .toList();
+        }
+
+        assertThat(outrosAdapters).contains(BASE + ".infrastructure.memoria.");
+        assertThat(violacoes(RAIZ.resolve("infrastructure").resolve("http"), outrosAdapters)).isEmpty();
+    }
+
     @Test
     void asTresCamadasExistem() {
         for (String camada : List.of("domain", "application", "infrastructure")) {
